@@ -7,8 +7,8 @@
 ## المعمارية التقنية للفريق
 | الطبقة | التقنية | المجلد داخل المستودع |
 | :--- | :--- | :--- |
-| **الواجهات الأمامية (`Front-end`)** | `Flutter & Dart` | [`frontend/`](./frontend/) |
-| **الخلفية البرمجية ولوحة الإدارة (`Backend`)** | `PHP / Laravel + RESTful APIs` | [`backend/`](./backend/) |
+| **جميع الواجهات الأمامية + لوحة المدير (`Front-end`)** | `Flutter & Dart (Mobile + Web)` | [`frontend/`](./frontend/) |
+| **الخلفية البرمجية والـ APIs (`Backend`)** | `PHP / Laravel (RESTful JSON APIs + Admin Policies)` | [`backend/`](./backend/) |
 | **قاعدة البيانات (`Database`)** | `PostgreSQL` | [`database/`](./database/) |
 | **التوثيق والتحليل المرجعي المشترك** | `Markdown / HTML / Mermaid` | [`docs/`](./docs/) |
 
