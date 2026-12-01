@@ -1,4 +1,4 @@
-﻿# خارطة عمل مطور الخلفية وواجهات البرمجة (`Laravel + PostgreSQL + RESTful JSON APIs`)
+# خارطة عمل مطور الخلفية وواجهات البرمجة (`Laravel + PostgreSQL + RESTful JSON APIs`)
 
 هذا الدليل مخصّص لمطوّر الـ Backend (`@engmalsayedit-rgb`) للبدء الفوري بالتوازي مع استكمال شاشات Flutter (`08–15`).
 **قرار معماري محدّث للفريق:** جميع الواجهات الرسومية — بما فيها **لوحة مدير النظام (`Flutter Web Admin`)** — يتم بناؤها في فرع `frontend` بـ `Flutter`. وبذلك **لا يحتاج مطوّر الـ Backend كتابة أي واجهات `Blade` أو `Filament`**، بل يركّز 100% على بناء **`RESTful JSON APIs`** (ومنها `/api/v1/admin/*`) ومنطق التحقق وحماية الصلاحيات (`403`).
@@ -47,8 +47,8 @@ erDiagram
    - **منطق مهم:** منع الحسابات ذات الحالة `suspended` من تسجيل الدخول أو إصدار طلبات/عروض مع إرجاع رسالة سبب التعليق.
 
 2. **جداول الثوابت والبيانات الأولية (`Seeders`):**
-   - `governorates` & `directorates`: مطابقة للـ IDs المعتمدة في `lib/data/repositories/yemen_locations_repository.dart` (مثل `amanat_alasimah` ومديرياتها الـ 10: `al_sabeen`, `haddah` / `maeen`, `al_wahdah`, إلخ).
-   - `categories`: الفئات الأربع الرسمية فقط (`engineering`, `contracting`, `crafts`, `materials`).
+   - `governorates` & `directorates`: مطابقة للـ IDs المعتمدة في `lib/data/repositories/yemen_locations_repository.dart` (مثل `amanat_alasimah` ومديرياتها الـ 10: `sabain`, `maeen`, `wahdah`, `safiyah`, `thawrah`, `tahrir`, `azal`, `shuub`, `old_sanaa`, `bani_alharith`).
+   - `categories`: الفئات الأربع الرسمية فقط (`engineering`, `contracting`, `craftsmen`, `materials`) مطابقة لـ `frontend/lib/data/repositories/home_repository.dart`.
    - `services`: أنواع العمل التابعة لكل فئة.
    - النقاط المطلوبة: `GET /api/v1/lookups/locations`, `GET /api/v1/lookups/categories`.
 
