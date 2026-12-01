@@ -23,10 +23,13 @@
 - [ ] `POST /api/v1/pro/portfolio/albums` — إضافة/تعديل ألبومات الأعمال السابقة وربط كل ألبوم بنوع العمل (`service_id`).
 - [ ] `GET /api/v1/pros` — فلاتر الدليل المترابطة (`q, governorate_id, directorate_id, category_id, work_type, verified_only, min_rating, with_portfolio`) + مطابقة التغطية حتى لو كان المقر خارج المديرية + محرك التوصية الموزون (`100` نقطة + رصيد بدء `15/30` للموثّق الجديد) وإرجاع `match_reasons`.
 - [ ] `GET /api/v1/pros/{id}` — الملف العام الكامل للمهني + الألبومات + التقييمات وردود المهني (مع إخفاء وثائق الهوية ورقم الجوال الشخصي).
-- [ ] **لوحة مدير النظام على الويب (`Laravel Filament` / `Blade`):**
-  - [ ] طابور مراجعة التوثيق ومعاينة الهوية وصيغة العقد `PDF`.
-  - [ ] إجراء `اعتماد ومنح شارة ترخيص موثّق` أو `طلب استكمال بملاحظة إلزامية`.
-  - [ ] تعليق الحساب مع السبب والتاريخ، وإعادة التفعيل + تسجيل `admin_audit_logs`.
+- [ ] **نقاط نهاية مدير النظام (`Admin RESTful JSON APIs` — تخدم واجهة `Flutter Web Admin` في `frontend` دون أي واجهات `Blade/Filament`):**
+  - [ ] حماية جميع المسارات بـ `auth:sanctum` + `admin` middleware (`403` لغير حسابات المدير).
+  - [ ] `GET /api/v1/admin/verifications` — طابور مراجعة التوثيق مع روابط مخوّلة مؤقتة لمعاينة الهوية وصيغة العقد `PDF`.
+  - [ ] `POST /api/v1/admin/verifications/{proId}/approve` — اعتماد المهني ومنحه شارة `ترخيص موثّق`.
+  - [ ] `POST /api/v1/admin/verifications/{proId}/request-completion` — إرجاع الطلب مع ملاحظة إدارية إلزامية.
+  - [ ] `GET /api/v1/admin/users` & `POST /api/v1/admin/users/{id}/suspend` | `.../reactivate` — تعليق/تفعيل الحسابات وإيقاف ظهور المعلّق فوراً.
+  - [ ] `GET /api/v1/admin/disputes` & `POST /api/v1/admin/disputes/{id}/resolve` & `GET /api/v1/admin/audit-logs` — مراجعة الخلافات (`Read-Only Audit`) وسجل التدقيق.
 
 ## الدفعة 3: طلبات الخدمة، الفرص، والمحادثة السياقية *(المحطة 3)*
 - [ ] `GET /api/v1/projects` & `POST /api/v1/projects` — إدارة مشاريع المالك (أو الإنشاء التلقائي مع أول طلب).
