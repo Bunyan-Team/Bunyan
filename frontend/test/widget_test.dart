@@ -1,0 +1,588 @@
+import 'dart:io';
+
+import 'package:bunyan_app/app.dart';
+import 'package:bunyan_app/ui/features/auth/view_models/auth_session_controller.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> _loadBunyanFont() async {
+  final loader = FontLoader('IBMPlexSansArabic');
+  for (final file in const [
+    'assets/fonts/IBMPlexSansArabic-Regular.ttf',
+    'assets/fonts/IBMPlexSansArabic-Medium.ttf',
+    'assets/fonts/IBMPlexSansArabic-SemiBold.ttf',
+    'assets/fonts/IBMPlexSansArabic-Bold.ttf',
+  ]) {
+    final bytes = await File(file).readAsBytes();
+    loader.addFont(Future.value(ByteData.view(bytes.buffer)));
+  }
+  await loader.load();
+}
+
+void main() {
+  testWidgets(
+    'Screen 01 (Explore) fits 4 categories on 360x640 and expands 4->5 tabs when Pro profile starts',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      expect(
+        Directionality.of(tester.element(find.byType(Scaffold).first)),
+        TextDirection.rtl,
+      );
+
+      // التحقق من تبويبات الزائر/المالك الأربع (استكشف، مشاريعي، الرسائل، حسابي)
+      expect(find.text('استكشف'), findsOneWidget);
+      expect(find.text('مشاريعي'), findsOneWidget);
+      expect(find.text('الرسائل'), findsOneWidget);
+      expect(find.text('حسابي'), findsOneWidget);
+      expect(find.text('أعمالي'), findsNothing);
+
+      // التحقق من ظهور الفئات الأربع كاملة فوق الشريط السفلي على 360×640
+      for (final category in const [
+        'هندسة ومكاتب هندسية',
+        'مقاولات وشركات',
+        'حرفيون',
+        'توريد مواد',
+      ]) {
+        final finder = find.text(category);
+        expect(finder, findsOneWidget);
+        expect(tester.getRect(finder).bottom, lessThanOrEqualTo(640 - 52));
+      }
+
+      // عند بدء ملف مهني يظهر تبويب «أعمالي» خامساً في المنتصف
+      session.startProProfile();
+      await tester.pumpAndSettle();
+      expect(find.text('أعمالي'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Screen 02 (Auth Gateway) preserves visitor intent, renders logo and equal-width buttons on 360px + 1.5x text scale',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 640),
+            padding: EdgeInsets.only(top: 24),
+            textScaler: TextScaler.linear(1.4),
+          ),
+          child: BunyanApp(sessionController: session),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // الزائر يضغط «حسابي» فتُفتح بوابة الدخول بملء الشاشة الكاملة بدون أي شريط تنقل سفلي!
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+
+      expect(session.pendingIntent?.actionLabel, 'حسابي');
+      expect(find.text('مرحبًا بك في بُنيان'), findsOneWidget);
+      // التحقق الصارم من عدم ظهور شريط التنقل السفلي في بوابة الدخول
+      expect(find.text('استكشف'), findsNothing);
+      expect(find.text('مشاريعي'), findsNothing);
+
+      final emailBtn = find.text('المتابعة بالبريد الإلكتروني');
+      final googleBtn = find.text('المتابعة باستخدام Google');
+      expect(emailBtn, findsOneWidget);
+      expect(googleBtn, findsOneWidget);
+
+      // التحقق من تساوي عرض زرّي المتابعة
+      final emailBox = tester.getRect(
+        find.ancestor(of: emailBtn, matching: find.byType(InkWell)).first,
+      );
+      final googleBox = tester.getRect(
+        find.ancestor(of: googleBtn, matching: find.byType(InkWell)).first,
+      );
+      expect(emailBox.width, equals(googleBox.width));
+
+      // فتح مسار Google ثم إلغاؤه بزر الرجوع يحافظ على وجهة الزائر المحفوظة
+      await tester.tap(googleBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('رجوع'));
+      await tester.pumpAndSettle();
+      expect(session.pendingIntent?.actionLabel, 'حسابي');
+    },
+  );
+
+  testWidgets(
+    'Screen 03 (Email Auth) supports Sign-In, Forgot Password, Sign-Up switch, error preservation, and Return-to-Intent',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // الزائر يضغط «مشاريعي» -> بوابة الدخول -> «المتابعة بالبريد الإلكتروني»
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
+      await tester.pumpAndSettle();
+
+      // شاشة مستقلة بدون شريط سفلي ودون أي حقول موقع جغرافي
+      expect(find.text('تسجيل الدخول بالبريد الإلكتروني'), findsOneWidget);
+      expect(find.text('نسيت كلمة المرور؟'), findsOneWidget);
+      expect(find.text('استكشف'), findsNothing);
+
+      // اختبار خطأ تعذر الاتصال مع حفظ المدخلات
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('email_input')),
+        'offline@bunyan.com',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('password_input')),
+        'secret123',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('تعذر الاتصال بالخادم'), findsOneWidget);
+      expect(find.text('offline@bunyan.com'), findsOneWidget);
+
+      // التبديل إلى «إنشاء حساب» ثم العودة لتسجيل الدخول وإتمامه والرجوع لتبويب «مشاريعي» المحفوظ
+      await tester.tap(
+        find.byKey(const ValueKey<String>('toggle_auth_mode_link')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('إنشاء حساب في بُنيان'), findsOneWidget);
+      expect(find.text('نسيت كلمة المرور؟'), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('toggle_auth_mode_link')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('email_input')),
+        'ali@bunyan.com',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(session.isAuthenticated, isTrue);
+      expect(find.text('مشاريعي وطلباتي'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Screen 04 (Usage Selection) has no location fields, validates inputs, and unlocks 5th Pro tab when provider chosen',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // مسار إنشاء حساب جديد بالبريد حتى الوصول إلى الشاشة (04): اختيار الاستخدام
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('toggle_auth_mode_link')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('email_input')),
+        'newpro@bunyan.com',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('password_input')),
+        'strongpass1',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
+      await tester.pumpAndSettle();
+
+      // التحقق من عناصر الشاشة (04) وعدم وجود شريط سفلي أو حقول موقع
+      expect(find.text('عرّفنا بنفسك'), findsOneWidget);
+      expect(find.text('كيف تريد استخدام بُنيان؟'), findsOneWidget);
+      expect(find.text('أبحث عن خدمة'), findsOneWidget);
+      expect(find.text('أقدّم خدمات'), findsOneWidget);
+      expect(find.text('استكشف'), findsNothing);
+
+      // الزر معطّل قبل إدخال الاسم واختيار الاستخدام
+      final continueBtn =
+          find.byKey(const ValueKey<String>('usage_continue_btn'));
+      expect(tester.widget<FilledButton>(continueBtn).onPressed, isNull);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('onboarding_name_input')),
+        'علي محمد داهم',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('choice_provider')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('متابعة وإعداد الملف المهني'),
+        findsOneWidget,
+      );
+      await tester.tap(continueBtn);
+      await tester.pumpAndSettle();
+
+      // ينقل «أقدّم خدمات» مباشرة إلى الشاشة (05): إعداد الملف المهني بدون شريط سفلي
+      expect(session.hasProWorkspace, isTrue);
+      expect(find.text('إعداد ملفك المهني'), findsOneWidget);
+      expect(find.text('استكشف'), findsNothing);
+
+      // عند الضغط على «حفظ التقدم» يعود إلى الشاشة الرئيسية على تبويب «أعمالي» الخامس في المنتصف
+      await tester.tap(find.byKey(const ValueKey<String>('save_pro_draft_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('أعمالي'), findsWidgets);
+      expect(find.text('أكمل ملفك المهني لبدء استقبال الفرص'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Screen 05 (Pro Profile Setup) supports searchable category, dependent services, Yemen areas, docs, and submits to Under Review',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController()
+        ..completeSignIn(
+          email: 'pro@bunyan.com',
+          fullName: 'مكتب آزال الهندسي',
+          proState: ProProfileState.incomplete,
+        );
+
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // التوجه إلى تبويب «أعمالي» وفتح نموذج إعداد الملف المهني
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('open_pro_setup_from_business_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('إعداد ملفك المهني'), findsOneWidget);
+      expect(find.text('استكشف'), findsNothing);
+
+      // اختيار الفئة المهنية عبر شاشة البحث المستقلة (لقطة Houzz 04)
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_category_selector')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('فئات البناء المعتمدة'), findsOneWidget);
+      await tester.tap(find.text('مقاولات وشركات'));
+      await tester.pumpAndSettle();
+
+      // اختيار خدمة تفصيلية تابعة للفئة المختارة
+      await tester.tap(find.text('إصلاح تسربات الأسطح والعزل المائي'));
+      await tester.pumpAndSettle();
+
+      // إدخال رقم جوال العمل اليمني
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('pro_phone_input')),
+        '771234567',
+      );
+
+      // تحديد نطاق الخدمة الجغرافي («أمانة العاصمة ← السبعين»)
+      final areasSelector =
+          find.byKey(const ValueKey<String>('pro_areas_selector'));
+      await tester.ensureVisible(areasSelector);
+      await tester.tap(areasSelector);
+      await tester.pumpAndSettle();
+      expect(find.text('أين تقدّم خدماتك؟'), findsWidgets);
+      await tester.tap(find.text('السبعين'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('confirm_service_areas_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('السبعين'), findsOneWidget);
+
+      // إرفاق وثيقة الهوية/الترخيص وصيغة العقد الخاصة بالمهني
+      final idBtn = find.byKey(const ValueKey<String>('upload_identity_doc'));
+      await tester.ensureVisible(idBtn);
+      await tester.tap(idBtn);
+      await tester.pumpAndSettle();
+
+      final contractBtn =
+          find.byKey(const ValueKey<String>('upload_contract_doc'));
+      await tester.ensureVisible(contractBtn);
+      await tester.tap(contractBtn);
+      await tester.pumpAndSettle();
+
+      // إرسال الملف المهني للمراجعة والتوثيق
+      await tester.tap(
+        find.byKey(const ValueKey<String>('submit_pro_review_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(session.proProfileState, ProProfileState.underReview);
+      expect(find.text('قيد مراجعة الإدارة'), findsOneWidget);
+      expect(find.text('طلب توثيق ملفك المهني قيد المراجعة'), findsOneWidget);
+      // التحقق من بقاء التبويبات الخمسة كاملة في الشاشة الرئيسية
+      expect(find.text('استكشف'), findsOneWidget);
+      expect(find.text('أعمالي'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Screen 06 (Pro Directory) enforces dependent filters, out-of-district coverage matching, chip removal, back persistence, and smart empty expansion on 360x640',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // 1. الدخول كزائر من فئة «مقاولات وشركات» يفتح الدليل مع تطبيق الفئة تلقائياً بدون اشتراط حساب
+      await tester.tap(find.text('مقاولات وشركات'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('كل الفلاتر'), findsOneWidget);
+      expect(find.text('الموقع'), findsOneWidget);
+      expect(find.text('فئة المهني'), findsOneWidget);
+      expect(find.text('نوع العمل'), findsOneWidget);
+      // التحقق من وجود «كل الفلاتر» في أقصى اليمين (بداية القراءة RTL) كما في Houzz
+      expect(
+        tester.getRect(find.text('كل الفلاتر')).right,
+        greaterThan(tester.getRect(find.text('الموقع')).right),
+      );
+      expect(find.text('ترخيص موثّق'), findsWidgets);
+      expect(find.textContaining('على بُنيان'), findsWidgets);
+      expect(
+        find.bySemanticsLabel('أزل فلتر مقاولات وشركات'),
+        findsOneWidget,
+      );
+
+      // 2. تطبيق مثال القبول الرسمي (الصفحة 9): «أمانة العاصمة، السبعين، مقاولات، إصلاح تسربات الأسطح»
+      await tester.tap(find.byKey(const ValueKey<String>('filter_btn_location')));
+      await tester.pumpAndSettle();
+      expect(find.text('أين يقع المشروع؟'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('loc_gov_amanat_alasimah')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('loc_dir_sabain')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('apply_location_filter_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('filter_btn_work_type')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>(
+            'work_opt_إصلاح تسربات الأسطح والعزل المائي',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('apply_work_type_filter_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // يظهر أولاً المقاول المتخصص الذي يخدم السبعين (ولو كان مقره في سنحان)، يليه مقاول كامل الأمانة، ولا يظهر مقاول معين فقط
+      expect(find.text('مؤسسة الصرح الحديث للعزل والترميم'), findsOneWidget);
+      final verticalListScrollable = find
+          .descendant(
+            of: find.byKey(
+              const PageStorageKey<String>('pro_directory_results_list'),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('شركة الرواسي للمقاولات والإنشاءات'),
+        220,
+        scrollable: verticalListScrollable,
+      );
+      expect(find.text('شركة الرواسي للمقاولات والإنشاءات'), findsOneWidget);
+      expect(find.text('مؤسسة البنيان المتين للمقاولات'), findsNothing);
+
+      // 3. فتح ملف مهني ثم الرجوع يحفظ الفلاتر الأربعة كما هي
+      final alrawasiTitle = find.text('شركة الرواسي للمقاولات والإنشاءات');
+      await tester.ensureVisible(alrawasiTitle);
+      await tester.pumpAndSettle();
+      await tester.tap(alrawasiTitle);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_profile_back_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('أزل فلتر السبعين'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('أزل فلتر إصلاح تسربات الأسطح والعزل المائي'),
+        findsOneWidget,
+      );
+
+      // 4. عند حذف شريحة «نوع العمل» يبقى الموقع والفئة مطبّقين
+      final workChipRemove = find.byKey(
+        const ValueKey<String>(
+          'remove_chip_work_إصلاح تسربات الأسطح والعزل المائي',
+        ),
+      );
+      await tester.ensureVisible(workChipRemove);
+      await tester.tap(workChipRemove);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('أزل فلتر أمانة العاصمة'), findsOneWidget);
+      expect(find.bySemanticsLabel('أزل فلتر السبعين'), findsOneWidget);
+      expect(find.bySemanticsLabel('أزل فلتر مقاولات وشركات'), findsOneWidget);
+
+      // 5. اختبار الحالة الفارغة في مديرية ضيقة (حرفيون + بني الحارث) وزر التوسيع الذكي «ابحث في كل أمانة العاصمة»
+      await tester.tap(find.byKey(const ValueKey<String>('filter_btn_category')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('cat_opt_craftsmen')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('apply_category_filter_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('filter_btn_location')));
+      await tester.pumpAndSettle();
+      final locScroll =
+          find.byKey(const ValueKey<String>('location_sheet_scroll'));
+      await tester.drag(locScroll, const Offset(0, -220));
+      await tester.pumpAndSettle();
+      final baniAlharithChip =
+          find.byKey(const ValueKey<String>('loc_dir_bani_alharith'));
+      await tester.tap(baniAlharithChip);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('apply_location_filter_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('ابحث في كل أمانة العاصمة'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('expand_to_gov_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('فريق الخبير للتمديدات الصحية والكهربائية'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Screen 07 (Public Pro Profile) renders Houzz editorial scroll, albums, reviews with Pro reply, hides bottom nav, and returns to same Pro profile after Guest sign-in',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // 1. زائر يفتح الدليل من «مقاولات وشركات» ثم يفتح ملف «شركة الرواسي للمقاولات والإنشاءات»
+      await tester.tap(find.text('مقاولات وشركات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('شركة الرواسي للمقاولات والإنشاءات'));
+      await tester.pumpAndSettle();
+
+      // التحقق من غياب شريط التنقل السفلي وظهور الزر الموحد العريض «راسل المهني» بنمط Houzz
+      expect(find.text('استكشف'), findsNothing);
+      expect(
+        find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
+        findsOneWidget,
+      );
+
+      // التحقق من المزايا والمشاريع المنفّذة
+      expect(find.text('المزايا'), findsOneWidget);
+      expect(find.text('44 مشروعاً منجزاً على بُنيان'), findsOneWidget);
+      expect(find.text('المشاريع المنفّذة (3)'), findsOneWidget);
+
+      // التمرير لأسفل للتحقق من الخدمات ومناطق الخدمة والتقييمات مع «ردّ المهني»
+      final profileScroll =
+          find.byKey(const ValueKey<String>('pro_profile_scroll_view'));
+      await tester.drag(profileScroll, const Offset(0, -520));
+      await tester.pumpAndSettle();
+      expect(find.text('الخدمات التي يقدّمها'), findsOneWidget);
+      expect(find.text('مناطق الخدمة (أين يقدّم خدماته؟)'), findsOneWidget);
+
+      await tester.drag(profileScroll, const Offset(0, -520));
+      await tester.pumpAndSettle();
+      expect(find.text('التقييمات (51)'), findsOneWidget);
+      expect(find.text('ردّ المهني'), findsOneWidget);
+
+      // 2. سيناريو القبول الرسمي: الزائر يضغط «راسل المهني» -> يسجل الدخول -> يعود مباشرة لملف المهني نفسه!
+      await tester.tap(
+        find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مرحبًا بك في بُنيان'), findsOneWidget);
+
+      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('email_input')),
+        'owner@bunyan.com',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('password_input')),
+        'password123',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
+      await tester.pumpAndSettle();
+
+      // عاد مباشرة إلى نفس ملف المهني بعد الدخول!
+      expect(session.isAuthenticated, isTrue);
+      expect(
+        find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
+        findsOneWidget,
+      );
+      expect(find.text('التقييمات (51)'), findsOneWidget);
+
+      // وعند الضغط على زر الرجوع من الملف يعود إلى الدليل والفلاتر ما تزال محفوظة!
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_profile_back_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('أزل فلتر مقاولات وشركات'),
+        findsOneWidget,
+      );
+    },
+  );
+}

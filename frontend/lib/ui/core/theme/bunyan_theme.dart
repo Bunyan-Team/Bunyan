@@ -1,0 +1,159 @@
+import 'package:flutter/material.dart';
+
+import 'bunyan_colors.dart';
+import 'bunyan_spacing.dart';
+import 'bunyan_typography.dart';
+
+/// تهيئة ThemeData الموحدة لتطبيق «بُنيان» وفق Material 3.
+abstract final class BunyanTheme {
+  static ThemeData get light {
+    const colorScheme = ColorScheme.light(
+      primary: BunyanColors.primary800,
+      onPrimary: Colors.white,
+      primaryContainer: BunyanColors.primary100,
+      onPrimaryContainer: BunyanColors.primary900,
+      secondary: BunyanColors.accent500,
+      onSecondary: Colors.white,
+      secondaryContainer: BunyanColors.accent100,
+      onSecondaryContainer: BunyanColors.accent700,
+      surface: BunyanColors.cardBg,
+      onSurface: BunyanColors.inkPrimary,
+      error: BunyanColors.dangerInk,
+      onError: Colors.white,
+      outline: BunyanColors.border,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      fontFamily: BunyanTypography.fontFamily,
+      textTheme: BunyanTypography.textTheme,
+      scaffoldBackgroundColor: BunyanColors.scaffoldBg,
+      colorScheme: colorScheme,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: BunyanColors.cardBg,
+        foregroundColor: BunyanColors.inkPrimary,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dividerTheme: const DividerThemeData(
+        color: BunyanColors.border,
+        thickness: 1,
+        space: 1,
+      ),
+      cardTheme: CardThemeData(
+        color: BunyanColors.cardBg,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BunyanSpacing.radiusLg),
+          side: const BorderSide(color: BunyanColors.border),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: BunyanColors.primary800,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: BunyanTypography.fontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: BunyanColors.primary800,
+          backgroundColor: BunyanColors.cardBg,
+          minimumSize: const Size(0, 46),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          side: const BorderSide(color: BunyanColors.primary800),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: BunyanTypography.fontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: BunyanColors.subtleBg,
+        hintStyle: const TextStyle(
+          fontFamily: BunyanTypography.fontFamily,
+          fontSize: 13.5,
+          color: BunyanColors.inkHint,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
+          borderSide: const BorderSide(color: BunyanColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
+          borderSide: const BorderSide(color: BunyanColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
+          borderSide: const BorderSide(
+            color: BunyanColors.primary700,
+            width: 1.5,
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: BunyanColors.cardBg,
+        selectedColor: BunyanColors.primary800,
+        checkmarkColor: Colors.white,
+        side: const BorderSide(color: BunyanColors.border),
+        shape: const StadiumBorder(),
+        labelStyle: TextStyle(
+          fontFamily: BunyanTypography.fontFamily,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: WidgetStateColor.resolveWith((states) {
+            return states.contains(WidgetState.selected)
+                ? Colors.white
+                : BunyanColors.inkPrimary;
+          }),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: BunyanColors.cardBg,
+        indicatorColor: BunyanColors.primary100,
+        surfaceTintColor: Colors.transparent,
+        height: 66,
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontFamily: BunyanTypography.fontFamily,
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? BunyanColors.primary800 : BunyanColors.inkMuted,
+          );
+        }),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: BunyanColors.cardBg,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        ),
+      ),
+    );
+  }
+}
+
