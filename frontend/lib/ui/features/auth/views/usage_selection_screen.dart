@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/bunyan_colors.dart';
+import '../../../core/theme/bunyan_typography.dart';
 import '../view_models/auth_session_controller.dart';
 
 /// الشاشة (04): التعريف واختيار الاستخدام («كيف تريد استخدام بُنيان؟»)
@@ -26,15 +28,30 @@ class UsageSelectionScreen extends StatefulWidget {
 }
 
 class _UsageSelectionScreenState extends State<UsageSelectionScreen> {
+  static const List<({String code, String country})> _countryCodes = [
+    (code: '+967', country: 'اليمن'),
+    (code: '+966', country: 'السعودية'),
+    (code: '+971', country: 'الإمارات'),
+    (code: '+974', country: 'قطر'),
+    (code: '+965', country: 'الكويت'),
+    (code: '+1', country: 'الولايات المتحدة'),
+  ];
+
   late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
   BunyanUsageChoice? _selectedChoice;
+  String _countryCode = '+967';
   String? _nameError;
+  String? _phoneError;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.initialFullName);
     _nameController.addListener(_onFormUpdated);
+    _countryCode = widget.session.userCountryCode;
+    _phoneController = TextEditingController(text: widget.session.userPhone);
+    _phoneController.addListener(_onFormUpdated);
   }
 
   @override
@@ -42,19 +59,77 @@ class _UsageSelectionScreenState extends State<UsageSelectionScreen> {
     _nameController
       ..removeListener(_onFormUpdated)
       ..dispose();
+    _phoneController
+      ..removeListener(_onFormUpdated)
+      ..dispose();
     super.dispose();
   }
 
+  int get _phoneDigitsCount =>
+      _phoneController.text.replaceAll(RegExp(r'\D'), '').length;
+
   void _onFormUpdated() {
-    if (_nameError != null && _nameController.text.trim().length >= 2) {
-      setState(() => _nameError = null);
-    } else {
-      setState(() {});
-    }
+    setState(() {
+      if (_nameError != null && _nameController.text.trim().length >= 2) {
+        _nameError = null;
+      }
+      if (_phoneError != null && _phoneDigitsCount >= 7) {
+        _phoneError = null;
+      }
+    });
   }
 
-  bool get _canSubmit =>
-      _nameController.text.trim().length >= 2 && _selectedChoice != null;
+  bool get _canSubmit {
+    if (_nameController.text.trim().length < 2 || _selectedChoice == null) {
+      return false;
+    }
+    if (_selectedChoice == BunyanUsageChoice.seekingService) {
+      return _phoneDigitsCount >= 7;
+    }
+    return true;
+  }
+
+  Future<void> _pickCountryCode() async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: BunyanColors.cardBg,
+      useSafeArea: true,
+      builder: (sheetCtx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                'اختر رمز الدولة',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          for (final item in _countryCodes)
+            ListTile(
+              title: Text(item.country),
+              trailing: Text(
+                item.code,
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: BunyanTypography.tabularNums,
+                ),
+              ),
+              selected: item.code == _countryCode,
+              onTap: () => Navigator.of(sheetCtx).pop(item.code),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+    if (chosen != null && mounted) {
+      setState(() => _countryCode = chosen);
+    }
+  }
 
   void _handleContinue() {
     FocusScope.of(context).unfocus();
@@ -69,9 +144,17 @@ class _UsageSelectionScreenState extends State<UsageSelectionScreen> {
     if (_selectedChoice == null) return;
 
     if (_selectedChoice == BunyanUsageChoice.seekingService) {
+      if (_phoneDigitsCount < 7) {
+        setState(() {
+          _phoneError = 'يرجى إدخال رقم هاتف صحيح ليظهر تلقائياً عند مراسلة المهني.';
+        });
+        return;
+      }
       final resolved = widget.session.completeSignIn(
         email: widget.email,
         fullName: trimmedName,
+        countryCode: _countryCode,
+        phoneNumber: _phoneController.text.trim(),
         proState: ProProfileState.none,
       );
       if (widget.onCompletedForSeeker != null) {
@@ -279,6 +362,199 @@ class _UsageSelectionScreenState extends State<UsageSelectionScreen> {
                           });
                         },
                       ),
+
+                      if (_selectedChoice ==
+                          BunyanUsageChoice.seekingService) ...[
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: BunyanColors.subtleBg,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: BunyanColors.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'بيانات التواصل للطلبات والمراسلة',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: BunyanColors.inkPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              const Text(
+                                'تظهر هذه البيانات تلقائياً عند مراسلة أي مهني لتوفير وقتك.',
+                                style: TextStyle(
+                                  fontSize: 12.2,
+                                  color: BunyanColors.inkMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  const Text(
+                                    'البريد:',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: BunyanColors.inkMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      widget.email,
+                                      textDirection: TextDirection.ltr,
+                                      textAlign: TextAlign.left,
+                                      style: const TextStyle(
+                                        fontSize: 13.2,
+                                        fontWeight: FontWeight.w600,
+                                        color: BunyanColors.inkPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'رقم الهاتف المحمول',
+                                style: TextStyle(
+                                  fontSize: 12.8,
+                                  fontWeight: FontWeight.w600,
+                                  color: BunyanColors.inkPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      InkWell(
+                                        key: const ValueKey<String>(
+                                          'onboarding_country_code_btn',
+                                        ),
+                                        onTap: _pickCountryCode,
+                                        borderRadius: BorderRadius.circular(4),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: BunyanColors.cardBg,
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                            border: Border.all(
+                                              color: const Color(0xFFD2CEC7),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (_countryCode == '+967') ...[
+                                                const _YemenSmallFlag(),
+                                                const SizedBox(width: 6),
+                                              ],
+                                              Text(
+                                                _countryCode,
+                                                style: const TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color:
+                                                      BunyanColors.inkPrimary,
+                                                  fontFeatures:
+                                                      BunyanTypography
+                                                          .tabularNums,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 2),
+                                              const Icon(
+                                                Icons
+                                                    .keyboard_arrow_down_rounded,
+                                                size: 18,
+                                                color: BunyanColors.inkMuted,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: TextField(
+                                          key: const ValueKey<String>(
+                                            'onboarding_phone_input',
+                                          ),
+                                          controller: _phoneController,
+                                          keyboardType: TextInputType.phone,
+                                          inputFormatters: [
+                                            FilteringTextInputFormatter.allow(
+                                              RegExp(r'[0-9 ]'),
+                                            ),
+                                          ],
+                                          style: const TextStyle(
+                                            fontSize: 14.5,
+                                            color: BunyanColors.inkPrimary,
+                                            fontFeatures:
+                                                BunyanTypography.tabularNums,
+                                          ),
+                                          decoration: InputDecoration(
+                                            filled: true,
+                                            fillColor: BunyanColors.cardBg,
+                                            hintText: '771 234 567',
+                                            hintStyle: const TextStyle(
+                                              fontSize: 13.5,
+                                              color: BunyanColors.inkHint,
+                                            ),
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 11,
+                                            ),
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                              borderSide: BorderSide(
+                                                color: _phoneError != null
+                                                    ? BunyanColors.dangerInk
+                                                    : const Color(0xFFD2CEC7),
+                                              ),
+                                            ),
+                                            enabledBorder: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                              borderSide: BorderSide(
+                                                color: _phoneError != null
+                                                    ? BunyanColors.dangerInk
+                                                    : const Color(0xFFD2CEC7),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (_phoneError != null) ...[
+                                const SizedBox(height: 5),
+                                Text(
+                                  _phoneError!,
+                                  style: const TextStyle(
+                                    fontSize: 12.0,
+                                    color: BunyanColors.dangerInk,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -470,6 +746,31 @@ class _UsageChoiceTile extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _YemenSmallFlag extends StatelessWidget {
+  const _YemenSmallFlag();
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(2),
+      child: Container(
+        width: 22,
+        height: 15,
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xFFD0CCC4), width: 0.5),
+        ),
+        child: const Column(
+          children: [
+            Expanded(child: ColoredBox(color: Color(0xFFCE1126))),
+            Expanded(child: ColoredBox(color: Colors.white)),
+            Expanded(child: ColoredBox(color: Color(0xFF111111))),
+          ],
         ),
       ),
     );

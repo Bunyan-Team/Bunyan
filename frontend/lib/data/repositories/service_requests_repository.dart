@@ -70,6 +70,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
   ServiceRequest createRequest({
     required String ownerEmail,
     required String ownerName,
+    String ownerPhone = '',
     required String projectTitle,
     required String categoryId,
     required String categoryTitle,
@@ -105,6 +106,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
       id: reqId,
       ownerEmail: ownerEmail.trim().toLowerCase(),
       ownerName: ownerName.trim(),
+      ownerPhone: ownerPhone.trim(),
       projectTitle: projectTitle.trim(),
       categoryId: categoryId,
       categoryTitle: categoryTitle,
@@ -280,3 +282,4 @@ class ServiceRequestsRepository extends ChangeNotifier {
     }).toList();
   }
 }
+

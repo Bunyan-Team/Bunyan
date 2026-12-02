@@ -554,39 +554,22 @@ void main() {
       expect(find.text('التقييمات (51)'), findsOneWidget);
       expect(find.text('ردّ المهني'), findsOneWidget);
 
-      // 2. سيناريو القبول المحدّث: الزائر يضغط «راسل المهني» -> يسجل الدخول -> يُفتح نموذج الطلب تلقائياً محمّلاً بالمهني!
+      // 2. سيناريو القبول المحدّث: الزائر يضغط «راسل المهني» فتفتح شاشة Contact Pro مباشرةً دون إجباره على بوابة الدخول أولاً
       await tester.tap(
         find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('مرحبًا بك في بُنيان'), findsOneWidget);
-
-      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('email_input')),
-        'owner@bunyan.com',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('password_input')),
-        'password123',
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
-      await tester.pumpAndSettle();
-
-      expect(session.isAuthenticated, isTrue);
+      expect(find.text('راسل المهني'), findsOneWidget);
       expect(
-        find.byKey(const ValueKey<String>('submit_service_request_btn')),
+        find.byKey(const ValueKey<String>('contact_pro_send_btn')),
         findsOneWidget,
       );
-      expect(
-        find.text('الوجهة: يُرسل إلى «شركة الرواسي للمقاولات والإنشاءات» وحده'),
-        findsOneWidget,
-      );
+      expect(find.text('شركة الرواسي للمقاولات والإنشاءات'), findsOneWidget);
+      expect(find.text('51 تقييم ومراجعة'), findsOneWidget);
 
-      // عند إغلاق نموذج الطلب يعود إلى نفس ملف المهني أولاً
+      // عند إغلاق شاشة المراسلة يعود إلى نفس ملف المهني أولاً
       await tester.tap(
-        find.byKey(const ValueKey<String>('request_screen_close_btn')),
+        find.byKey(const ValueKey<String>('contact_pro_close_btn')),
       );
       await tester.pumpAndSettle();
       expect(
@@ -608,7 +591,7 @@ void main() {
   );
 
   testWidgets(
-    'Screen 08 End-to-End 4-Step Audit Scenario: Arabic-normalized search -> direct request -> My Projects -> Pro reply -> unread badge & thread',
+    'Screen 08 End-to-End 4-Step Audit Scenario: Owner registration with phone -> Arabic-normalized search -> direct Contact Pro auto-fills email & phone -> My Projects -> Pro reply -> unread badge & thread',
     (WidgetTester tester) async {
       await tester.runAsync(_loadBunyanFont);
 
@@ -624,7 +607,52 @@ void main() {
       // التحقق من عدم وجود أي شارة رسائل وهمية قبل الدخول أو وجود رسائل حقيقية
       expect(find.text('2'), findsNothing);
 
-      // 1. المالك يدخل الدليل ويبحث بـ «اشراف» (بدون همزة) ويختار مديرية «شعوب»
+      // 1. العميل يسجّل حساباً جديداً كمالك يبحث عن خدمة ويدخل رقم هاتفه
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('toggle_auth_mode_link')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('email_input')),
+        'expat@bunyan.ye',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('password_input')),
+        'secret123',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('عرّفنا بنفسك'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('onboarding_name_input')),
+        'سالم المغترب',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('choice_seeker')));
+      await tester.pumpAndSettle();
+
+      final phoneField =
+          find.byKey(const ValueKey<String>('onboarding_phone_input'));
+      await tester.ensureVisible(phoneField);
+      await tester.pumpAndSettle();
+      await tester.enterText(phoneField, '777123456');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('usage_continue_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // التحقق من حفظ رقم الهاتف في الحساب ثم الانتقال إلى «استكشف»
+      expect(find.textContaining('777123456'), findsOneWidget);
+      await tester.tap(find.text('استكشف'));
+      await tester.pumpAndSettle();
+
+      // 2. يبحث بـ «اشراف» (بدون همزة) ويختار مديرية «شعوب»
       await tester.tap(find.text('ابحث عن مهني أو مكتب'));
       await tester.pumpAndSettle();
 
@@ -655,7 +683,7 @@ void main() {
       );
       expect(find.text('يخدم مديرية شعوب'), findsOneWidget);
 
-      // 2. يفتح الملف ويضغط «راسل المهني» -> يسجل الدخول كمالك مغترب
+      // 3. يفتح ملف المهني ويضغط «راسل المهني» -> تفتح شاشة المراسلة مباشرة بالبريد ورقم الهاتف تلقائياً!
       await tester.tap(find.text('مكتب معمار اليمن للاستشارات الهندسية'));
       await tester.pumpAndSettle();
       expect(find.text('4.9 من 5 • 38 تقييم'), findsOneWidget);
@@ -664,40 +692,33 @@ void main() {
         find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('email_input')),
-        'expat@bunyan.ye',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('password_input')),
-        'secret123',
-      );
-      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
-      await tester.pumpAndSettle();
 
-      // 3. يُفتح نموذج الطلب (08) مباشرة بالوجهة والمحافظة والمديرية -> يكتب الوصف ويرسل
-      expect(
-        find.text('الوجهة: يُرسل إلى «مكتب معمار اليمن للاستشارات الهندسية» وحده'),
-        findsOneWidget,
-      );
-      expect(find.text('شعوب'), findsWidgets);
+      expect(find.text('راسل المهني'), findsOneWidget);
+      expect(find.text('expat@bunyan.ye'), findsOneWidget);
+      expect(find.text('777123456'), findsOneWidget);
+      expect(find.text('أمانة العاصمة — شعوب'), findsOneWidget);
 
       await tester.enterText(
-        find.byKey(const ValueKey<String>('request_description_input')),
+        find.byKey(const ValueKey<String>('contact_pro_message_input')),
         'أحتاج إشرافاً هندسياً على بناء دورين في شعوب مع تقارير دورية مصوّرة.',
       );
       await tester.tap(
-        find.byKey(const ValueKey<String>('submit_service_request_btn')),
+        find.byKey(const ValueKey<String>('contact_pro_send_btn')),
       );
       await tester.pumpAndSettle();
 
-      // يظهر الطلب فوراً في «مشاريعي» بحالة «بانتظار رد المهني»
+      // العودة من الملف إلى الدليل ثم الدخول لتبويب «مشاريعي» للتحقق من حفظ الطلب
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_profile_back_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+
       expect(find.text('مشاريعي وطلباتي'), findsOneWidget);
       expect(find.text('بانتظار رد المهني'), findsOneWidget);
 
-      // 4. التبديل لحساب المهني الموثّق (مكتب معمار اليمن) -> يجد الطلب في «أعمالي» ويرد عليه
+      // 4. التبديل لحساب المهني الموثّق (مكتب معمار اليمن) -> يجد الطلب في «أعمالي» مع رقم هاتف المالك ويرد عليه
       await tester.tap(find.text('حسابي'));
       await tester.pumpAndSettle();
       await tester.tap(
@@ -708,6 +729,8 @@ void main() {
       expect(find.text('الطلبات الواردة (1)'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('pro_lead_card_req_101')));
       await tester.pumpAndSettle();
+
+      expect(find.textContaining('777123456'), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey<String>('thread_message_input')),

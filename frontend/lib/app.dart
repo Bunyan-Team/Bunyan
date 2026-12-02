@@ -22,6 +22,7 @@ import 'ui/features/pro_directory/views/pro_directory_screen.dart';
 import 'ui/features/pro_directory/views/public_pro_profile_screen.dart';
 import 'ui/features/pro_setup/views/my_business_tab_screen.dart';
 import 'ui/features/pro_setup/views/pro_profile_setup_screen.dart';
+import 'ui/features/requests/views/contact_pro_screen.dart';
 import 'ui/features/requests/views/request_details_thread_screen.dart';
 import 'ui/features/requests/views/service_request_screen.dart';
 
@@ -181,13 +182,16 @@ class _BunyanAppState extends State<BunyanApp> {
 
     if (resolvedIntent.openRequestComposer) {
       final targetPro = _findProById(resolvedIntent.targetProId);
-      _openServiceRequestScreen(
-        directPro: targetPro,
-        categoryId: resolvedIntent.categoryId,
-        workType: resolvedIntent.workType,
-        governorateId: resolvedIntent.governorateId,
-        directorateId: resolvedIntent.directorateId,
-      );
+      if (targetPro != null) {
+        _handleContactPro(targetPro);
+      } else {
+        _openServiceRequestScreen(
+          categoryId: resolvedIntent.categoryId,
+          workType: resolvedIntent.workType,
+          governorateId: resolvedIntent.governorateId,
+          directorateId: resolvedIntent.directorateId,
+        );
+      }
       return;
     }
 
@@ -300,6 +304,8 @@ class _BunyanAppState extends State<BunyanApp> {
     );
   }
 
+  /// زر «راسل المهني» يفتح شاشة المراسلة المباشرة (Contact Pro) مباشرةً
+  /// مع تعبئة البريد ورقم الهاتف تلقائياً متى كان المستخدم مسجّلاً.
   void _handleContactPro(
     DirectoryProProfile pro, {
     bool returnToProProfile = false,
@@ -308,29 +314,25 @@ class _BunyanAppState extends State<BunyanApp> {
     final workType = activeFilter.workType ??
         (pro.servicesProvided.isNotEmpty ? pro.servicesProvided.first : null);
 
-    if (!_session.isAuthenticated) {
-      _pushFullScreenAuthGateway(
-        PendingAuthIntent(
-          actionLabel: 'مراسلة وطلب خدمة من ${pro.name}',
-          categoryId: pro.categoryId,
-          workType: workType,
-          governorateId: activeFilter.governorateId,
-          directorateId: activeFilter.directorateId,
-          targetProId: pro.id,
-          targetTab: BunyanTab.explore,
-          openRequestComposer: true,
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (contactCtx) => ContactProScreen(
+          pro: pro,
+          session: _session,
+          requestsRepository: _requestsRepo,
+          initialWorkType: workType,
+          initialGovernorateId: activeFilter.governorateId,
+          initialDirectorateId: activeFilter.directorateId,
+          onMessageSent: (_) {
+            Navigator.of(contactCtx).pop();
+            if (!mounted) return;
+            _showAuthenticatedFeedback(
+              'تم إرسال رسالتك إلى «${pro.name}» وحُفظت في مشاريعي والرسائل',
+            );
+          },
         ),
-        returnToProProfile: returnToProProfile,
-      );
-      return;
-    }
-
-    _openServiceRequestScreen(
-      directPro: pro,
-      categoryId: pro.categoryId,
-      workType: workType,
-      governorateId: activeFilter.governorateId,
-      directorateId: activeFilter.directorateId,
+      ),
     );
   }
 
@@ -1086,6 +1088,46 @@ class _AccountOverviewBody extends StatelessWidget {
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ],
+                              const SizedBox(height: 4),
+                              InkWell(
+                                key: const ValueKey<String>(
+                                  'edit_user_phone_btn',
+                                ),
+                                borderRadius: BorderRadius.circular(4),
+                                onTap: () => _openEditPhoneDialog(context),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.phone_outlined,
+                                      size: 13.5,
+                                      color: BunyanColors.primary800,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    if (session.userPhone.isNotEmpty)
+                                      Directionality(
+                                        textDirection: TextDirection.ltr,
+                                        child: Text(
+                                          '${session.userCountryCode} ${session.userPhone}',
+                                          style: const TextStyle(
+                                            fontSize: 12.2,
+                                            fontWeight: FontWeight.w600,
+                                            color: BunyanColors.primary800,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      const Text(
+                                        'أضف رقم جوالك للتواصل السريع',
+                                        style: TextStyle(
+                                          fontSize: 12.0,
+                                          fontWeight: FontWeight.w600,
+                                          color: BunyanColors.primary800,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -1188,5 +1230,44 @@ class _AccountOverviewBody extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _openEditPhoneDialog(BuildContext context) async {
+    final phoneController = TextEditingController(text: session.userPhone);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: BunyanColors.cardBg,
+        surfaceTintColor: Colors.transparent,
+        title: const Text(
+          'رقم الهاتف للتواصل',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        content: TextField(
+          controller: phoneController,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(
+            labelText: 'رقم الجوال (+967)',
+            hintText: '771 234 567',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogCtx).pop(phoneController.text.trim()),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    phoneController.dispose();
+    if (saved != null && saved.isNotEmpty) {
+      session.updateUserContact(phoneNumber: saved);
+    }
   }
 }

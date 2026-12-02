@@ -230,6 +230,29 @@ class _RequestDetailsThreadScreenState
                             ),
                           ],
                         ),
+                        if (req.ownerPhone.isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.phone_outlined,
+                                size: 14.5,
+                                color: BunyanColors.inkMuted,
+                              ),
+                              const SizedBox(width: 4),
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: Text(
+                                  req.ownerPhone,
+                                  style: const TextStyle(
+                                    fontSize: 12.2,
+                                    color: BunyanColors.inkPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                     if (req.quickSpecs.isNotEmpty ||

@@ -283,9 +283,14 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
         ? widget.session.userFullName!.trim()
         : 'صاحب مشروع';
 
+    final ownerPhone = widget.session.userPhone.isNotEmpty
+        ? '${widget.session.userCountryCode} ${widget.session.userPhone}'
+        : '';
+
     final created = widget.requestsRepository.createRequest(
       ownerEmail: ownerEmail,
       ownerName: ownerName,
+      ownerPhone: ownerPhone,
       projectTitle: _projectTitleController.text.trim().isNotEmpty
           ? _projectTitleController.text.trim()
           : _suggestedProjectTitle(),

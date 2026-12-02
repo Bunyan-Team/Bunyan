@@ -80,6 +80,7 @@ class ServiceRequest {
     required this.id,
     required this.ownerEmail,
     required this.ownerName,
+    this.ownerPhone = '',
     required this.projectTitle,
     required this.categoryId,
     required this.categoryTitle,
@@ -103,6 +104,7 @@ class ServiceRequest {
   final String id;
   final String ownerEmail;
   final String ownerName;
+  final String ownerPhone;
   final String projectTitle;
   final String categoryId;
   final String categoryTitle;
@@ -143,6 +145,7 @@ class ServiceRequest {
       id: id,
       ownerEmail: ownerEmail,
       ownerName: ownerName,
+      ownerPhone: ownerPhone,
       projectTitle: projectTitle,
       categoryId: categoryId,
       categoryTitle: categoryTitle,
@@ -168,6 +171,7 @@ class ServiceRequest {
         'id': id,
         'ownerEmail': ownerEmail,
         'ownerName': ownerName,
+        'ownerPhone': ownerPhone,
         'projectTitle': projectTitle,
         'categoryId': categoryId,
         'categoryTitle': categoryTitle,
@@ -197,6 +201,7 @@ class ServiceRequest {
       id: json['id'] as String? ?? '',
       ownerEmail: json['ownerEmail'] as String? ?? '',
       ownerName: json['ownerName'] as String? ?? '',
+      ownerPhone: json['ownerPhone'] as String? ?? '',
       projectTitle: json['projectTitle'] as String? ?? '',
       categoryId: json['categoryId'] as String? ?? '',
       categoryTitle: json['categoryTitle'] as String? ?? '',
@@ -228,3 +233,4 @@ class ServiceRequest {
     );
   }
 }
+

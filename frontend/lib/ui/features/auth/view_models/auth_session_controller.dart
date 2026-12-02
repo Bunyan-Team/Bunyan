@@ -50,6 +50,8 @@ class _SavedAccountRecord {
   const _SavedAccountRecord({
     required this.email,
     required this.fullName,
+    this.countryCode = '+967',
+    this.phoneNumber = '',
     required this.proState,
     required this.proDraft,
     this.adminReviewNote,
@@ -58,6 +60,8 @@ class _SavedAccountRecord {
 
   final String email;
   final String fullName;
+  final String countryCode;
+  final String phoneNumber;
   final ProProfileState proState;
   final ProProfileDraft proDraft;
   final String? adminReviewNote;
@@ -65,6 +69,8 @@ class _SavedAccountRecord {
 
   _SavedAccountRecord copyWith({
     String? fullName,
+    String? countryCode,
+    String? phoneNumber,
     ProProfileState? proState,
     ProProfileDraft? proDraft,
     String? adminReviewNote,
@@ -74,6 +80,8 @@ class _SavedAccountRecord {
     return _SavedAccountRecord(
       email: email,
       fullName: fullName ?? this.fullName,
+      countryCode: countryCode ?? this.countryCode,
+      phoneNumber: phoneNumber ?? this.phoneNumber,
       proState: proState ?? this.proState,
       proDraft: proDraft ?? this.proDraft,
       adminReviewNote:
@@ -85,6 +93,8 @@ class _SavedAccountRecord {
   Map<String, dynamic> toJson() => {
         'email': email,
         'fullName': fullName,
+        'countryCode': countryCode,
+        'phoneNumber': phoneNumber,
         'proState': proState.name,
         'adminReviewNote': adminReviewNote,
         'linkedDirectoryProId': linkedDirectoryProId,
@@ -127,28 +137,35 @@ class _SavedAccountRecord {
       }
     }
 
+    final parsedDraft = ProProfileDraft(
+      businessName: rawDraft['businessName'] as String? ?? '',
+      categoryId: rawDraft['categoryId'] as String?,
+      categoryTitle: rawDraft['categoryTitle'] as String?,
+      selectedServices:
+          (rawDraft['selectedServices'] as List<dynamic>? ?? const [])
+              .map((e) => e.toString())
+              .toSet(),
+      businessPhone: rawDraft['businessPhone'] as String? ?? '',
+      coverages: covMap,
+      identityDocumentName: rawDraft['identityDocumentName'] as String?,
+      contractTemplateName: rawDraft['contractTemplateName'] as String?,
+    );
+    final rawPhone = (json['phoneNumber'] as String? ?? '').trim();
+
     return _SavedAccountRecord(
       email: (json['email'] as String? ?? '').trim().toLowerCase(),
       fullName: json['fullName'] as String? ?? '',
+      countryCode: (json['countryCode'] as String?)?.trim().isNotEmpty == true
+          ? (json['countryCode'] as String).trim()
+          : '+967',
+      phoneNumber: rawPhone.isNotEmpty ? rawPhone : parsedDraft.businessPhone,
       proState: ProProfileState.values.firstWhere(
         (s) => s.name == stateName,
         orElse: () => ProProfileState.none,
       ),
       adminReviewNote: json['adminReviewNote'] as String?,
       linkedDirectoryProId: json['linkedDirectoryProId'] as String?,
-      proDraft: ProProfileDraft(
-        businessName: rawDraft['businessName'] as String? ?? '',
-        categoryId: rawDraft['categoryId'] as String?,
-        categoryTitle: rawDraft['categoryTitle'] as String?,
-        selectedServices:
-            (rawDraft['selectedServices'] as List<dynamic>? ?? const [])
-                .map((e) => e.toString())
-                .toSet(),
-        businessPhone: rawDraft['businessPhone'] as String? ?? '',
-        coverages: covMap,
-        identityDocumentName: rawDraft['identityDocumentName'] as String?,
-        contractTemplateName: rawDraft['contractTemplateName'] as String?,
-      ),
+      proDraft: parsedDraft,
     );
   }
 }
@@ -171,6 +188,13 @@ class AuthSessionController extends ChangeNotifier {
 
   String? _userFullName;
   String? get userFullName => _userFullName;
+
+  String _userCountryCode = '+967';
+  String get userCountryCode => _userCountryCode;
+
+  String _userPhone = '';
+  String get userPhone =>
+      _userPhone.isNotEmpty ? _userPhone : _proDraft.businessPhone;
 
   ProProfileState _proProfileState = ProProfileState.none;
   ProProfileState get proProfileState => _proProfileState;
@@ -196,6 +220,8 @@ class AuthSessionController extends ChangeNotifier {
     _accounts['mimar@bunyan.ye'] = const _SavedAccountRecord(
       email: 'mimar@bunyan.ye',
       fullName: 'مكتب معمار اليمن للاستشارات الهندسية',
+      countryCode: '+967',
+      phoneNumber: '771122334',
       proState: ProProfileState.verified,
       linkedDirectoryProId: 'pro_mimar_yemen',
       proDraft: ProProfileDraft(
@@ -249,6 +275,8 @@ class AuthSessionController extends ChangeNotifier {
         _isAuthenticated = true;
         _userEmail = active.email;
         _userFullName = active.fullName;
+        _userCountryCode = active.countryCode;
+        _userPhone = active.phoneNumber;
         _proProfileState = active.proState;
         _proDraft = active.proDraft;
         _adminReviewNote = active.adminReviewNote;
@@ -282,6 +310,8 @@ class AuthSessionController extends ChangeNotifier {
     _accounts[email] = _SavedAccountRecord(
       email: email,
       fullName: _userFullName ?? prev?.fullName ?? 'مستخدم بُنيان',
+      countryCode: _userCountryCode,
+      phoneNumber: _userPhone.isNotEmpty ? _userPhone : (prev?.phoneNumber ?? ''),
       proState: _proProfileState,
       proDraft: _proDraft,
       adminReviewNote: _adminReviewNote,
@@ -309,6 +339,8 @@ class AuthSessionController extends ChangeNotifier {
   PendingAuthIntent? completeSignIn({
     required String email,
     String? fullName,
+    String? countryCode,
+    String? phoneNumber,
     ProProfileState? proState,
     String? linkedDirectoryProId,
   }) {
@@ -322,6 +354,12 @@ class AuthSessionController extends ChangeNotifier {
       _userFullName = (fullName != null && fullName.trim().isNotEmpty)
           ? fullName.trim()
           : existing.fullName;
+      _userCountryCode = (countryCode != null && countryCode.trim().isNotEmpty)
+          ? countryCode.trim()
+          : existing.countryCode;
+      _userPhone = (phoneNumber != null && phoneNumber.trim().isNotEmpty)
+          ? phoneNumber.trim()
+          : existing.phoneNumber;
       _proProfileState = proState ?? existing.proState;
       _proDraft = existing.proDraft;
       _adminReviewNote = existing.adminReviewNote;
@@ -331,6 +369,10 @@ class AuthSessionController extends ChangeNotifier {
       _userFullName = (fullName != null && fullName.trim().isNotEmpty)
           ? fullName.trim()
           : 'مستخدم بُنيان';
+      _userCountryCode = (countryCode != null && countryCode.trim().isNotEmpty)
+          ? countryCode.trim()
+          : '+967';
+      _userPhone = phoneNumber?.trim() ?? '';
       _proProfileState = proState ?? ProProfileState.none;
       _proDraft = const ProProfileDraft();
       _adminReviewNote = null;
@@ -342,6 +384,26 @@ class AuthSessionController extends ChangeNotifier {
     _pendingIntent = null;
     notifyListeners();
     return resolvedIntent;
+  }
+
+  /// تحديث بيانات التواصل للمستخدم المسجّل (الاسم أو رمز الدولة أو رقم الجوال).
+  void updateUserContact({
+    String? fullName,
+    String? countryCode,
+    String? phoneNumber,
+  }) {
+    if (!_isAuthenticated) return;
+    if (fullName != null && fullName.trim().isNotEmpty) {
+      _userFullName = fullName.trim();
+    }
+    if (countryCode != null && countryCode.trim().isNotEmpty) {
+      _userCountryCode = countryCode.trim();
+    }
+    if (phoneNumber != null && phoneNumber.trim().isNotEmpty) {
+      _userPhone = phoneNumber.trim();
+    }
+    _syncActiveRecord();
+    notifyListeners();
   }
 
   void startProProfile() {
@@ -356,6 +418,9 @@ class AuthSessionController extends ChangeNotifier {
   /// حفظ مسودة الملف المهني محلياً دون إرسال الوثائق بعد (الحالة تبقى incomplete).
   void saveProDraft(ProProfileDraft draft) {
     _proDraft = draft;
+    if (_userPhone.isEmpty && draft.businessPhone.trim().isNotEmpty) {
+      _userPhone = draft.businessPhone.trim();
+    }
     if (_proProfileState == ProProfileState.none) {
       _proProfileState = ProProfileState.incomplete;
     }
@@ -366,6 +431,9 @@ class AuthSessionController extends ChangeNotifier {
   /// إرسال الملف المهني مع وثائق التوثيق وصيغة العقد للمراجعة من قِبل الإدارة.
   void submitProForReview(ProProfileDraft draft) {
     _proDraft = draft;
+    if (_userPhone.isEmpty && draft.businessPhone.trim().isNotEmpty) {
+      _userPhone = draft.businessPhone.trim();
+    }
     _proProfileState = ProProfileState.underReview;
     _adminReviewNote = null;
     _syncActiveRecord();
@@ -384,6 +452,8 @@ class AuthSessionController extends ChangeNotifier {
     _isAuthenticated = false;
     _userEmail = null;
     _userFullName = null;
+    _userCountryCode = '+967';
+    _userPhone = '';
     _proProfileState = ProProfileState.none;
     _proDraft = const ProProfileDraft();
     _adminReviewNote = null;
