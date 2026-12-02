@@ -52,7 +52,7 @@ class HomeRepository {
       ServiceCategory(
         id: 'contracting',
         title: 'مقاولات وشركات',
-        imageAsset: 'assets/images/pro_cover_1.jpg',
+        imageAsset: 'assets/images/cat_contracting.jpg',
         proCount: 65,
       ),
       ServiceCategory(

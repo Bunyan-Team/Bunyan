@@ -58,7 +58,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
 
   void _onScroll() {
     final shouldPin = _scrollController.hasClients &&
-        _scrollController.offset >= 132.0;
+        _scrollController.offset >= 96.0;
     if (shouldPin != _showPinnedHeader) {
       setState(() => _showPinnedHeader = shouldPin);
     }
@@ -348,22 +348,6 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
     );
   }
 
-  void _handleShareProfile() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: BunyanColors.primary900,
-          content: Text(
-            'تم نسخ رابط ملف «${widget.profile.name}» للمشاركة',
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-  }
-
   @override
   Widget build(BuildContext context) {
     final pro = widget.profile;
@@ -404,7 +388,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                   alignment: Alignment.bottomCenter,
                                   children: [
                                     SizedBox(
-                                      height: 184 + topPad,
+                                      height: 142 + topPad,
                                       width: double.infinity,
                                       child: Stack(
                                         fit: StackFit.expand,
@@ -427,12 +411,12 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                                 ),
                                               ),
                                             ),
-                                          // تظليل علوي خفيف فقط لضمان وضوح زر الرجوع والمشاركة فوق أي سماء فاتحة
+                                          // تظليل علوي خفيف فقط لضمان وضوح زر الرجوع فوق أي سماء فاتحة
                                           const Positioned(
                                             top: 0,
                                             left: 0,
                                             right: 0,
-                                            height: 88,
+                                            height: 76,
                                             child: DecoratedBox(
                                               decoration: BoxDecoration(
                                                 gradient: LinearGradient(
@@ -450,12 +434,12 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                       ),
                                     ),
 
-                                    // بطاقة الشعار المربعة الفاخرة المتداخلة في المنتصف (100×100dp) كما في اللقطة 20-280
+                                    // بطاقة الشعار المربعة المتداخلة في المنتصف (84×84dp) لتترك مساحة لأول مشروع في الشاشة الأولى
                                     Positioned(
-                                      bottom: -48,
+                                      bottom: -36,
                                       child: Container(
-                                        width: 100,
-                                        height: 100,
+                                        width: 84,
+                                        height: 84,
                                         decoration: BoxDecoration(
                                           color: BunyanColors.cardBg,
                                           borderRadius:
@@ -473,7 +457,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                             ),
                                           ],
                                         ),
-                                        padding: const EdgeInsets.all(6),
+                                        padding: const EdgeInsets.all(5),
                                         child: DecoratedBox(
                                           decoration: BoxDecoration(
                                             color: BunyanColors.primary900,
@@ -488,13 +472,13 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                                 initial,
                                                 style: const TextStyle(
                                                   color: BunyanColors.accent300,
-                                                  fontSize: 30,
+                                                  fontSize: 26,
                                                   fontWeight: FontWeight.w700,
                                                   height: 1.05,
                                                 ),
                                               ),
                                               if (pro.foundedYear != null) ...[
-                                                const SizedBox(height: 3),
+                                                const SizedBox(height: 2),
                                                 Text(
                                                   'تأسس ${pro.foundedYear}',
                                                   style: TextStyle(
@@ -502,7 +486,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                                         .withValues(
                                                       alpha: 0.78,
                                                     ),
-                                                    fontSize: 9.8,
+                                                    fontSize: 9.2,
                                                     fontWeight: FontWeight.w600,
                                                     fontFeatures:
                                                         BunyanTypography
@@ -518,16 +502,16 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                   ],
                                 ),
 
-                                const SizedBox(height: 58),
+                                const SizedBox(height: 44),
 
-                                // الاسم والتخصص وسطر التقييم | ترخيص موثّق بالمنتصف (20-280)
+                                // الاسم والتخصص وسطر التقييم الصريح (X من 5) | ترخيص موثّق بالمنتصف
                                 Padding(
                                   padding:
                                       const EdgeInsetsDirectional.fromSTEB(
                                     16,
                                     0,
                                     16,
-                                    18,
+                                    14,
                                   ),
                                   child: Column(
                                     children: [
@@ -535,25 +519,25 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                         pro.name,
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(
-                                          fontSize: 19.5,
+                                          fontSize: 18.5,
                                           fontWeight: FontWeight.w700,
-                                          height: 1.3,
+                                          height: 1.28,
                                           color: BunyanColors.inkPrimary,
                                         ),
                                       ),
-                                      const SizedBox(height: 3),
+                                      const SizedBox(height: 2),
                                       Text(
                                         pro.categoryTitle,
                                         textAlign: TextAlign.center,
                                         style: const TextStyle(
-                                          fontSize: 13.0,
+                                          fontSize: 12.8,
                                           fontWeight: FontWeight.w500,
                                           color: BunyanColors.inkMuted,
                                         ),
                                       ),
-                                      const SizedBox(height: 10),
+                                      const SizedBox(height: 8),
 
-                                      // سطر النجوم وعدد المراجعات | ترخيص موثّق (مطابق حرفياً لـ 20-280)
+                                      // سطر النجوم + التقييم الصريح من 5 وعدد المراجعات | ترخيص موثّق
                                       Wrap(
                                         alignment: WrapAlignment.center,
                                         crossAxisAlignment:
@@ -567,16 +551,16 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                               children: [
                                                 _FiveStarsDisplay(
                                                   rating: pro.rating!,
-                                                  size: 16,
+                                                  size: 15.5,
                                                 ),
                                                 const SizedBox(width: 5),
                                                 Text(
-                                                  '${pro.reviewCount} تقييم',
+                                                  '${pro.rating!.toStringAsFixed(1)} من 5 • ${pro.reviewCount} تقييم',
                                                   style: const TextStyle(
-                                                    fontSize: 13,
+                                                    fontSize: 12.8,
                                                     fontWeight: FontWeight.w600,
                                                     color:
-                                                        BunyanColors.inkMuted,
+                                                        BunyanColors.inkPrimary,
                                                     fontFeatures:
                                                         BunyanTypography
                                                             .tabularNums,
@@ -650,58 +634,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                           const SizedBox(height: 8),
 
                           // ====================================================
-                          // الكتلة (2): المزايا (Merits — 20-280)
-                          // ====================================================
-                          Container(
-                            color: BunyanColors.cardBg,
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              16,
-                              16,
-                              16,
-                              18,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'المزايا',
-                                  style: TextStyle(
-                                    fontSize: 16.0,
-                                    fontWeight: FontWeight.w700,
-                                    color: BunyanColors.inkPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 11),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    _ProfileMeritChip(
-                                      icon: Icons.handshake_outlined,
-                                      label: _formatCompletedProjects(
-                                        pro.completedProjectsCount,
-                                      ),
-                                    ),
-                                    _ProfileMeritChip(
-                                      icon: Icons.workspace_premium_outlined,
-                                      label:
-                                          _formatExperience(pro.yearsExperience),
-                                    ),
-                                    if (pro.isVerified)
-                                      const _ProfileMeritChip(
-                                        icon: Icons.description_outlined,
-                                        label: 'صيغة عقد معتمدة لدى بُنيان',
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          const SizedBox(height: 8),
-
-                          // ====================================================
-                          // الكتلة (3): المشاريع المنفّذة الأفقية (Projects — 20-280) + النبذة وتفاصيل النشاط (29-287)
+                          // الكتلة (2): المشاريع المنفّذة الأفقية (تظهر أول صورة مشروع في الشاشة الأولى) + النبذة وتفاصيل النشاط
                           // ====================================================
                           Container(
                             color: BunyanColors.cardBg,
@@ -985,6 +918,57 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                           const SizedBox(height: 8),
 
                           // ====================================================
+                          // الكتلة (3): المزايا (Merits — 20-280)
+                          // ====================================================
+                          Container(
+                            color: BunyanColors.cardBg,
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              16,
+                              16,
+                              16,
+                              18,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'المزايا',
+                                  style: TextStyle(
+                                    fontSize: 16.0,
+                                    fontWeight: FontWeight.w700,
+                                    color: BunyanColors.inkPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 11),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    _ProfileMeritChip(
+                                      icon: Icons.handshake_outlined,
+                                      label: _formatCompletedProjects(
+                                        pro.completedProjectsCount,
+                                      ),
+                                    ),
+                                    _ProfileMeritChip(
+                                      icon: Icons.workspace_premium_outlined,
+                                      label:
+                                          _formatExperience(pro.yearsExperience),
+                                    ),
+                                    if (pro.isVerified)
+                                      const _ProfileMeritChip(
+                                        icon: Icons.description_outlined,
+                                        label: 'صيغة عقد معتمدة لدى بُنيان',
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 8),
+
+                          // ====================================================
                           // الكتلة (4): تقييمات العملاء + ردّ المهني (40-200 و 45-672)
                           // ====================================================
                           Container(
@@ -1026,21 +1010,15 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                                 size: 16,
                                               ),
                                               const SizedBox(width: 6),
-                                              Directionality(
-                                                textDirection:
-                                                    TextDirection.ltr,
-                                                child: Text(
-                                                  pro.rating!
-                                                      .toStringAsFixed(1),
-                                                  style: const TextStyle(
-                                                    fontSize: 13.8,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: BunyanColors
-                                                        .inkPrimary,
-                                                    fontFeatures:
-                                                        BunyanTypography
-                                                            .tabularNums,
-                                                  ),
+                                              Text(
+                                                '${pro.rating!.toStringAsFixed(1)} من 5',
+                                                style: const TextStyle(
+                                                  fontSize: 13.8,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      BunyanColors.inkPrimary,
+                                                  fontFeatures: BunyanTypography
+                                                      .tabularNums,
                                                 ),
                                               ),
                                             ],
@@ -1187,15 +1165,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                 ),
                               ),
                             ),
-                            _TopBarCircleAction(
-                              buttonKey: const ValueKey<String>(
-                                'pro_profile_share_btn',
-                              ),
-                              icon: Icons.ios_share_rounded,
-                              tooltip: 'مشاركة الملف المهني',
-                              isPinnedLight: _showPinnedHeader,
-                              onPressed: _handleShareProfile,
-                            ),
+                            // تُضاف أيقونة المشاركة لاحقاً عند توفر روابط ملفات عامة صالحة للفتح المباشر.
                           ],
                         ),
                       ),

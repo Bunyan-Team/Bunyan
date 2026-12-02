@@ -218,7 +218,7 @@ class _HouzzSearchBarHeader extends StatelessWidget {
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'ابحث عن مهني...',
+                                  'ابحث عن مهني أو مكتب',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -355,19 +355,11 @@ class _RequestServiceHeroBanner extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Row(
                           children: [
-                            Icon(
-                              Icons.search_rounded,
-                              size: 16.5,
-                              color: hasSelection
-                                  ? BunyanColors.primary800
-                                  : BunyanColors.inkMuted,
-                            ),
-                            const SizedBox(width: 7),
                             Expanded(
                               child: Text(
                                 hasSelection
                                     ? selectedWorkType!
-                                    : 'ما نوع العمل الذي تحتاجه؟',
+                                    : 'اختر نوع العمل',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -380,6 +372,14 @@ class _RequestServiceHeroBanner extends StatelessWidget {
                                       : BunyanColors.inkMuted,
                                 ),
                               ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 19,
+                              color: hasSelection
+                                  ? BunyanColors.primary800
+                                  : BunyanColors.inkMuted,
                             ),
                           ],
                         ),
@@ -402,7 +402,7 @@ class _RequestServiceHeroBanner extends StatelessWidget {
                     ),
                     onPressed: onRequestPressed,
                     child: const Text(
-                      'أطلب خدمة',
+                      'اطلب خدمة',
                       style: TextStyle(
                         fontSize: 13.2,
                         fontWeight: FontWeight.w700,

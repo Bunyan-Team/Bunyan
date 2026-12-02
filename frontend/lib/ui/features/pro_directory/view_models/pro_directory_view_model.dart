@@ -7,6 +7,21 @@ import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/yemen_location.dart';
 
+/// توحيد النصوص العربية للبحث المتسامح مع الهمزات والتاء المربوطة والألف المقصورة والتشكيل.
+String normalizeArabicText(String input) {
+  var s = input.trim().toLowerCase();
+  // إزالة التشكيل والتطويل
+  s = s.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
+  s = s
+      .replaceAll('أ', 'ا')
+      .replaceAll('إ', 'ا')
+      .replaceAll('آ', 'ا')
+      .replaceAll('ٱ', 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي');
+  return s;
+}
+
 /// محرك حالة وفلترة وترتيب دليل المهنيين (الشاشة 06) — مطابق حرفياً لقواعد الإصدار 03:
 /// 1. ترابط الفئة ونوع العمل: عند تغيير الفئة يُحفظ نوع العمل إن كان متوافقاً، وإلا يُعاد لحالته العامة مع رسالة توضيحية.
 /// 2. ترابط المحافظة والمديرية: عند تغيير المحافظة يُعاد ضبط المديرية تلقائياً.
@@ -280,20 +295,31 @@ class ProDirectoryViewModel extends ChangeNotifier {
         continue;
       }
 
-      // 5. البحث النصي الحر في الاسم أو التخصص أو الخدمات أو النبذة
+      // 5. البحث النصي الحر المتسامح مع اختلاف الهمزات والتشكيل في العربية + ترجيح تطابق الاسم/الخدمة فوق الوصف العام
+      var queryScore = 0;
       if (q.isNotEmpty) {
-        final inName = pro.name.contains(q);
-        final inCat = pro.categoryTitle.contains(q);
-        final inServices = pro.servicesProvided.any((s) => s.contains(q));
-        final inBio = pro.bio.contains(q);
+        final normQ = normalizeArabicText(q);
+        final inName = normalizeArabicText(pro.name).contains(normQ);
+        final inCat = normalizeArabicText(pro.categoryTitle).contains(normQ);
+        final inServices = pro.servicesProvided.any(
+          (s) => normalizeArabicText(s).contains(normQ),
+        );
+        final inBio = normalizeArabicText(pro.bio).contains(normQ);
         if (!inName && !inCat && !inServices && !inBio) {
           continue;
         }
+        if (inName || inServices) {
+          queryScore += 30;
+        } else if (inCat) {
+          queryScore += 15;
+        } else {
+          queryScore += 5;
+        }
       }
 
-      // حساب درجة الملاءمة الجغرافية (دون تكرار اسم المدينة في الشارات لأن نطاق الخدمة ظاهر أسفلها مباشرة)
+      // حساب درجة الملاءمة الجغرافية (إظهار المعلومة الحاسمة التي اختارها المالك أولاً بدون قطع)
       final reasons = <String>[];
-      var score = 0;
+      var score = queryScore;
 
       if (dir != null) {
         final cov = pro.coverages[gov!.id]!;
@@ -335,13 +361,32 @@ class ProDirectoryViewModel extends ChangeNotifier {
         score += (pro.rating! * 2).round();
       }
 
+      final decisiveCoverage = dir != null
+          ? 'يخدم مديرية ${dir.name}'
+          : gov != null
+              ? (pro.coverages[gov.id]?.coversEntireGovernorate ?? false)
+                  ? 'يخدم كامل ${gov.name}'
+                  : 'يخدم ${gov.name}'
+              : _locationsRepository.formatCoverageSummary(pro.coverages);
+
+      String? explanation;
+      if (_filter.hasWorkType && dir != null) {
+        explanation = 'يقدّم ${_filter.workType} ويخدم مديرية ${dir.name}';
+      } else if (_filter.hasWorkType && gov != null) {
+        explanation = 'يقدّم ${_filter.workType} ويخدم ${gov.name}';
+      } else if (_filter.hasWorkType) {
+        explanation = 'يقدّم ${_filter.workType}';
+      } else if (dir != null) {
+        explanation = 'يخدم منطقة مشروعك (${dir.name})';
+      }
+
       matched.add(
         RankedDirectoryPro(
           profile: pro,
           matchReasons: reasons,
-          coverageSummary:
-              _locationsRepository.formatCoverageSummary(pro.coverages),
+          coverageSummary: decisiveCoverage,
           relevanceScore: score,
+          matchExplanation: explanation,
         ),
       );
     }

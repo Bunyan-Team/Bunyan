@@ -326,16 +326,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('السبعين'), findsOneWidget);
 
-      // إرفاق وثيقة الهوية/الترخيص وصيغة العقد الخاصة بالمهني
+      // إرفاق وثيقة الهوية/الترخيص وصيغة العقد الخاصة بالمهني عبر نافذة تحديد اسم الوثيقة
       final idBtn = find.byKey(const ValueKey<String>('upload_identity_doc'));
       await tester.ensureVisible(idBtn);
       await tester.tap(idBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('confirm_attach_doc_dialog_btn')),
+      );
       await tester.pumpAndSettle();
 
       final contractBtn =
           find.byKey(const ValueKey<String>('upload_contract_doc'));
       await tester.ensureVisible(contractBtn);
       await tester.tap(contractBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('confirm_attach_doc_dialog_btn')),
+      );
       await tester.pumpAndSettle();
 
       // إرسال الملف المهني للمراجعة والتوثيق
@@ -546,7 +554,7 @@ void main() {
       expect(find.text('التقييمات (51)'), findsOneWidget);
       expect(find.text('ردّ المهني'), findsOneWidget);
 
-      // 2. سيناريو القبول الرسمي: الزائر يضغط «راسل المهني» -> يسجل الدخول -> يعود مباشرة لملف المهني نفسه!
+      // 2. سيناريو القبول المحدّث: الزائر يضغط «راسل المهني» -> يسجل الدخول -> يُفتح نموذج الطلب تلقائياً محمّلاً بالمهني!
       await tester.tap(
         find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
       );
@@ -566,8 +574,21 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
       await tester.pumpAndSettle();
 
-      // عاد مباشرة إلى نفس ملف المهني بعد الدخول!
       expect(session.isAuthenticated, isTrue);
+      expect(
+        find.byKey(const ValueKey<String>('submit_service_request_btn')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('الوجهة: يُرسل إلى «شركة الرواسي للمقاولات والإنشاءات» وحده'),
+        findsOneWidget,
+      );
+
+      // عند إغلاق نموذج الطلب يعود إلى نفس ملف المهني أولاً
+      await tester.tap(
+        find.byKey(const ValueKey<String>('request_screen_close_btn')),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
         findsOneWidget,
@@ -581,6 +602,151 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.bySemanticsLabel('أزل فلتر مقاولات وشركات'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Screen 08 End-to-End 4-Step Audit Scenario: Arabic-normalized search -> direct request -> My Projects -> Pro reply -> unread badge & thread',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // التحقق من عدم وجود أي شارة رسائل وهمية قبل الدخول أو وجود رسائل حقيقية
+      expect(find.text('2'), findsNothing);
+
+      // 1. المالك يدخل الدليل ويبحث بـ «اشراف» (بدون همزة) ويختار مديرية «شعوب»
+      await tester.tap(find.text('ابحث عن مهني أو مكتب'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'اشراف');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('filter_btn_location')));
+      await tester.pumpAndSettle();
+      expect(find.text('المناطق المتاحة حاليًا'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('loc_gov_amanat_alasimah')),
+      );
+      await tester.pumpAndSettle();
+      final locScroll =
+          find.byKey(const ValueKey<String>('location_sheet_scroll'));
+      await tester.drag(locScroll, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('loc_dir_shuub')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('apply_location_filter_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('مكتب معمار اليمن للاستشارات الهندسية'),
+        findsOneWidget,
+      );
+      expect(find.text('يخدم مديرية شعوب'), findsOneWidget);
+
+      // 2. يفتح الملف ويضغط «راسل المهني» -> يسجل الدخول كمالك مغترب
+      await tester.tap(find.text('مكتب معمار اليمن للاستشارات الهندسية'));
+      await tester.pumpAndSettle();
+      expect(find.text('4.9 من 5 • 38 تقييم'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('profile_contact_pro_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('email_input')),
+        'expat@bunyan.ye',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('password_input')),
+        'secret123',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
+      await tester.pumpAndSettle();
+
+      // 3. يُفتح نموذج الطلب (08) مباشرة بالوجهة والمحافظة والمديرية -> يكتب الوصف ويرسل
+      expect(
+        find.text('الوجهة: يُرسل إلى «مكتب معمار اليمن للاستشارات الهندسية» وحده'),
+        findsOneWidget,
+      );
+      expect(find.text('شعوب'), findsWidgets);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('request_description_input')),
+        'أحتاج إشرافاً هندسياً على بناء دورين في شعوب مع تقارير دورية مصوّرة.',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('submit_service_request_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // يظهر الطلب فوراً في «مشاريعي» بحالة «بانتظار رد المهني»
+      expect(find.text('مشاريعي وطلباتي'), findsOneWidget);
+      expect(find.text('بانتظار رد المهني'), findsOneWidget);
+
+      // 4. التبديل لحساب المهني الموثّق (مكتب معمار اليمن) -> يجد الطلب في «أعمالي» ويرد عليه
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('switch_to_mimar_pro_demo_tile')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('الطلبات الواردة (1)'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('pro_lead_card_req_101')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('thread_message_input')),
+        'أهلاً بك، اطلعنا على طلبك في شعوب ويسعدنا إرسال عرض الإشراف بعد المعاينة.',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('thread_send_btn')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('thread_back_btn')));
+      await tester.pumpAndSettle();
+
+      // 5. عودة المالك المغترب إلى حسابه -> يرى شارة رسالة غير مقروءة (1) ويفتح المحادثة فيجد رد المهني!
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('account_sign_out_btn')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الرسائل'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المتابعة بالبريد الإلكتروني'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('email_input')),
+        'expat@bunyan.ye',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('password_input')),
+        'secret123',
+      );
+      await tester.tap(find.byKey(const ValueKey<String>('email_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1'), findsWidgets);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('message_thread_tile_req_101')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('يسعدنا إرسال عرض الإشراف'),
         findsOneWidget,
       );
     },

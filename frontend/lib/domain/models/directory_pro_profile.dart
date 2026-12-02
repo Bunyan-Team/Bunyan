@@ -184,10 +184,12 @@ class RankedDirectoryPro {
     required this.matchReasons,
     required this.coverageSummary,
     required this.relevanceScore,
+    this.matchExplanation,
   });
 
   final DirectoryProProfile profile;
   final List<String> matchReasons;
   final String coverageSummary;
   final int relevanceScore;
+  final String? matchExplanation;
 }

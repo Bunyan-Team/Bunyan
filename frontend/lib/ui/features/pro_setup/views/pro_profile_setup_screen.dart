@@ -85,6 +85,45 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
     );
   }
 
+  Future<String?> _pickDocumentNameDialog({
+    required String title,
+    required String defaultName,
+  }) async {
+    final controller = TextEditingController(text: defaultName);
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: BunyanColors.cardBg,
+        surfaceTintColor: Colors.transparent,
+        title: Text(
+          title,
+          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+        ),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'اسم ملف الوثيقة (PDF)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            key: const ValueKey<String>('confirm_attach_doc_dialog_btn'),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('تأكيد الإرفاق'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (chosen == null || chosen.isEmpty) return null;
+    return chosen;
+  }
+
   Future<void> _openCategoryPicker() async {
     FocusScope.of(context).unfocus();
     final categories = _homeRepo.getCategories();
@@ -625,11 +664,18 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                         title: 'وثيقة الهوية أو الترخيص المهني',
                         subtitle: 'بطاقة شخصية سارية، سجل تجاري، أو مزاولة مهنة',
                         attachedFileName: _identityDocName,
-                        onAttachTap: () {
-                          setState(() {
-                            _identityDocName = 'وثيقة_التحقق_المهني.pdf';
-                            _validationBanner = null;
-                          });
+                        onAttachTap: () async {
+                          final chosen = await _pickDocumentNameDialog(
+                            title: 'إرفاق وثيقة الهوية أو الترخيص',
+                            defaultName:
+                                _identityDocName ?? 'رخصة_مزاولة_المهنة.pdf',
+                          );
+                          if (chosen != null && mounted) {
+                            setState(() {
+                              _identityDocName = chosen;
+                              _validationBanner = null;
+                            });
+                          }
                         },
                         onRemoveTap: () {
                           setState(() => _identityDocName = null);
@@ -642,11 +688,18 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                         subtitle:
                             'الصيغة المعتمدة التي ستُربط بعروض أسعارك المقبولة قبل التوقيع',
                         attachedFileName: _contractTemplateName,
-                        onAttachTap: () {
-                          setState(() {
-                            _contractTemplateName = 'صيغة_عقد_الأعمال_المعتمد.pdf';
-                            _validationBanner = null;
-                          });
+                        onAttachTap: () async {
+                          final chosen = await _pickDocumentNameDialog(
+                            title: 'إرفاق صيغة العقد (PDF)',
+                            defaultName:
+                                _contractTemplateName ?? 'صيغة_عقد_المهني.pdf',
+                          );
+                          if (chosen != null && mounted) {
+                            setState(() {
+                              _contractTemplateName = chosen;
+                              _validationBanner = null;
+                            });
+                          }
                         },
                         onRemoveTap: () {
                           setState(() => _contractTemplateName = null);

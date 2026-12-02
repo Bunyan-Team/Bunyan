@@ -24,6 +24,7 @@ class BunyanProCard extends StatefulWidget {
     this.isVerified = true,
     this.showSpecialtySubtitle = false,
     this.matchScorePercent,
+    this.matchExplanation,
     this.contactLabel = 'راسل المهني',
     this.onContactPressed,
     this.onTap,
@@ -42,6 +43,7 @@ class BunyanProCard extends StatefulWidget {
   final bool isVerified;
   final bool showSpecialtySubtitle;
   final int? matchScorePercent;
+  final String? matchExplanation;
   final String contactLabel;
   final VoidCallback? onContactPressed;
   final VoidCallback? onTap;
@@ -366,6 +368,35 @@ class _BunyanProCardState extends State<BunyanProCard> {
                         ),
                       ],
                     ),
+                    if (widget.matchExplanation != null &&
+                        widget.matchExplanation!.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.auto_awesome_outlined,
+                              size: 14,
+                              color: BunyanColors.accent700,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              widget.matchExplanation!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                height: 1.35,
+                                fontWeight: FontWeight.w600,
+                                color: BunyanColors.primary800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (widget.headquartersNote != null &&
                         widget.headquartersNote!.isNotEmpty) ...[
                       const SizedBox(height: 3),

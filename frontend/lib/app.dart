@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'data/repositories/pro_directory_repository.dart';
+import 'data/repositories/service_requests_repository.dart';
 import 'domain/models/directory_pro_profile.dart';
+import 'domain/models/service_request.dart';
 import 'ui/core/layout/adaptive_shell.dart';
 import 'ui/core/theme/bunyan_colors.dart';
 import 'ui/core/theme/bunyan_spacing.dart';
 import 'ui/core/theme/bunyan_theme.dart';
+import 'ui/core/theme/bunyan_typography.dart';
+import 'ui/core/widgets/bunyan_status_badge.dart';
 import 'ui/features/auth/view_models/auth_session_controller.dart';
 import 'ui/features/auth/views/auth_gateway_screen.dart';
 import 'ui/features/auth/views/email_auth_screen.dart';
@@ -17,14 +22,18 @@ import 'ui/features/pro_directory/views/pro_directory_screen.dart';
 import 'ui/features/pro_directory/views/public_pro_profile_screen.dart';
 import 'ui/features/pro_setup/views/my_business_tab_screen.dart';
 import 'ui/features/pro_setup/views/pro_profile_setup_screen.dart';
+import 'ui/features/requests/views/request_details_thread_screen.dart';
+import 'ui/features/requests/views/service_request_screen.dart';
 
 class BunyanApp extends StatefulWidget {
   const BunyanApp({
     this.sessionController,
+    this.requestsRepository,
     super.key,
   });
 
   final AuthSessionController? sessionController;
+  final ServiceRequestsRepository? requestsRepository;
 
   @override
   State<BunyanApp> createState() => _BunyanAppState();
@@ -36,8 +45,12 @@ class _BunyanAppState extends State<BunyanApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final OwnerHomeViewModel _ownerHomeViewModel = OwnerHomeViewModel();
   final ProDirectoryViewModel _directoryViewModel = ProDirectoryViewModel();
+  final ProDirectoryRepository _directoryRepo = const ProDirectoryRepository();
   late final AuthSessionController _session;
   late final bool _ownsSession;
+  late final ServiceRequestsRepository _requestsRepo;
+  late final bool _ownsRequestsRepo;
+
   BunyanTab _selectedTab = BunyanTab.explore;
   bool _isShowingDirectoryInExplore = false;
 
@@ -46,6 +59,8 @@ class _BunyanAppState extends State<BunyanApp> {
     super.initState();
     _ownsSession = widget.sessionController == null;
     _session = widget.sessionController ?? AuthSessionController();
+    _ownsRequestsRepo = widget.requestsRepository == null;
+    _requestsRepo = widget.requestsRepository ?? ServiceRequestsRepository();
   }
 
   @override
@@ -55,7 +70,42 @@ class _BunyanAppState extends State<BunyanApp> {
     if (_ownsSession) {
       _session.dispose();
     }
+    if (_ownsRequestsRepo) {
+      _requestsRepo.dispose();
+    }
     super.dispose();
+  }
+
+  DirectoryProProfile? _findProById(String? proId) {
+    if (proId == null) return null;
+    for (final p in _directoryRepo.getAllProfiles()) {
+      if (p.id == proId) return p;
+    }
+    return null;
+  }
+
+  DirectoryProProfile? get _activeVerifiedPro {
+    if (_session.proProfileState != ProProfileState.verified) return null;
+    final linked = _findProById(_session.linkedDirectoryProId);
+    if (linked != null) return linked;
+    final draft = _session.proDraft;
+    if (draft.categoryId == null) return null;
+    return DirectoryProProfile(
+      id: 'pro_custom_${_session.userEmail ?? 'user'}',
+      name: draft.businessName.isNotEmpty
+          ? draft.businessName
+          : (_session.userFullName ?? 'مهني بُنيان'),
+      categoryId: draft.categoryId!,
+      categoryTitle: draft.categoryTitle ?? '',
+      servicesProvided: draft.selectedServices.toList(),
+      headquarters: 'أمانة العاصمة',
+      coverages: draft.coverages,
+      portfolioAssets: const [],
+      yearsExperience: 5,
+      completedProjectsCount: 0,
+      bio: '',
+      isVerified: true,
+    );
   }
 
   void _showAuthenticatedFeedback(String message) {
@@ -76,6 +126,40 @@ class _BunyanAppState extends State<BunyanApp> {
       );
   }
 
+  /// فتح الشاشة (08): إنشاء طلب خدمة (مباشر لمهني أو منشور للمؤهلين) والانتقال إلى «مشاريعي» فور الإرسال.
+  void _openServiceRequestScreen({
+    DirectoryProProfile? directPro,
+    String? categoryId,
+    String? workType,
+    String? governorateId,
+    String? directorateId,
+  }) {
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (requestCtx) => ServiceRequestScreen(
+          session: _session,
+          requestsRepository: _requestsRepo,
+          directPro: directPro,
+          initialCategoryId: categoryId,
+          initialWorkType: workType,
+          initialGovernorateId: governorateId,
+          initialDirectorateId: directorateId,
+          onRequestSubmitted: (created) {
+            Navigator.of(requestCtx).popUntil((route) => route.isFirst);
+            if (!mounted) return;
+            setState(() => _selectedTab = BunyanTab.myProjects);
+            _showAuthenticatedFeedback(
+              created.visibility == ServiceRequestVisibility.direct
+                  ? 'تم إرسال طلبك إلى «${created.targetProName}» وحُفظ في مشاريعي'
+                  : 'تم نشر طلبك للمهنيين الموثّقين وحُفظ في مشاريعي',
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   void _popAuthFlowAndRestoreDestination({
     required BuildContext authFlowContext,
     required PendingAuthIntent? resolvedIntent,
@@ -94,6 +178,19 @@ class _BunyanAppState extends State<BunyanApp> {
     if (!returnToProProfile && resolvedIntent.targetTab != null) {
       setState(() => _selectedTab = resolvedIntent.targetTab!);
     }
+
+    if (resolvedIntent.openRequestComposer) {
+      final targetPro = _findProById(resolvedIntent.targetProId);
+      _openServiceRequestScreen(
+        directPro: targetPro,
+        categoryId: resolvedIntent.categoryId,
+        workType: resolvedIntent.workType,
+        governorateId: resolvedIntent.governorateId,
+        directorateId: resolvedIntent.directorateId,
+      );
+      return;
+    }
+
     if (resolvedIntent.targetProId != null) {
       _showAuthenticatedFeedback(
         'تم تسجيل الدخول — يمكنك الآن متابعة ${resolvedIntent.actionLabel}',
@@ -101,8 +198,6 @@ class _BunyanAppState extends State<BunyanApp> {
     }
   }
 
-  /// فتح شاشة إعداد الملف المهني (الشاشة 05) بملء الشاشة الكاملة بدون أي شريط تنقل سفلي،
-  /// ثم الانتقال إلى تبويب «أعمالي» عند الحفظ أو الإرسال للمراجعة.
   void _pushProSetupScreen(BuildContext parentContext) {
     Navigator.of(parentContext).push(
       MaterialPageRoute<void>(
@@ -120,8 +215,7 @@ class _BunyanAppState extends State<BunyanApp> {
     );
   }
 
-  /// فتح بوابة الدخول كشاشة مستقلة كاملة (Full-Screen Route) بدون أي شريط تنقل سفلي نهائياً،
-  /// مع حفظ وجهة الزائر (سواء تبويب أو ملف مهني بعينه) ليعود إليها بعد إتمام الدخول.
+  /// فتح بوابة الدخول كشاشة كاملة، مع تخطي «اختيار الاستخدام» تلقائياً عند عودة حساب مسجّل مسبقاً.
   void _pushFullScreenAuthGateway(
     PendingAuthIntent intent, {
     bool returnToProProfile = false,
@@ -133,6 +227,18 @@ class _BunyanAppState extends State<BunyanApp> {
         builder: (gatewayContext) => AuthGatewayScreen(
           session: _session,
           onGoogleAccountSelected: (googleEmail, googleName) {
+            if (_session.hasRegisteredAccount(googleEmail)) {
+              final resolved = _session.completeSignIn(
+                email: googleEmail,
+                fullName: googleName,
+              );
+              _popAuthFlowAndRestoreDestination(
+                authFlowContext: gatewayContext,
+                resolvedIntent: resolved,
+                returnToProProfile: returnToProProfile,
+              );
+              return;
+            }
             Navigator.of(gatewayContext).push(
               MaterialPageRoute<void>(
                 builder: (usageContext) => UsageSelectionScreen(
@@ -194,8 +300,72 @@ class _BunyanAppState extends State<BunyanApp> {
     );
   }
 
-  /// فتح الشاشة (07): ملف المهني العام الكامل، مع الحفاظ التام على فلاتر الدليل وموضع التمرير عند الرجوع،
-  /// والعودة المباشرة للملف نفسه بعد تسجيل الدخول إذا بدأ الزائر إجراءً من داخله (سيناريو الصفحة 14).
+  void _handleContactPro(
+    DirectoryProProfile pro, {
+    bool returnToProProfile = false,
+  }) {
+    final activeFilter = _directoryViewModel.filter;
+    final workType = activeFilter.workType ??
+        (pro.servicesProvided.isNotEmpty ? pro.servicesProvided.first : null);
+
+    if (!_session.isAuthenticated) {
+      _pushFullScreenAuthGateway(
+        PendingAuthIntent(
+          actionLabel: 'مراسلة وطلب خدمة من ${pro.name}',
+          categoryId: pro.categoryId,
+          workType: workType,
+          governorateId: activeFilter.governorateId,
+          directorateId: activeFilter.directorateId,
+          targetProId: pro.id,
+          targetTab: BunyanTab.explore,
+          openRequestComposer: true,
+        ),
+        returnToProProfile: returnToProProfile,
+      );
+      return;
+    }
+
+    _openServiceRequestScreen(
+      directPro: pro,
+      categoryId: pro.categoryId,
+      workType: workType,
+      governorateId: activeFilter.governorateId,
+      directorateId: activeFilter.directorateId,
+    );
+  }
+
+  void _handleStartPublishedRequest({
+    String? categoryId,
+    String? workType,
+    String? governorateId,
+    String? directorateId,
+  }) {
+    if (!_session.isAuthenticated) {
+      _pushFullScreenAuthGateway(
+        PendingAuthIntent(
+          actionLabel: workType != null
+              ? 'طلب خدمة ($workType)'
+              : 'إرسال طلب خدمة',
+          categoryId: categoryId,
+          workType: workType,
+          governorateId: governorateId,
+          directorateId: directorateId,
+          targetTab: BunyanTab.explore,
+          openRequestComposer: true,
+        ),
+      );
+      return;
+    }
+
+    _openServiceRequestScreen(
+      categoryId: categoryId,
+      workType: workType,
+      governorateId: governorateId,
+      directorateId: directorateId,
+    );
+  }
+
+  /// فتح الشاشة (07): ملف المهني العام الكامل، مع فتح نموذج الطلب مباشرة بعد دخول الزائر.
   void _openPublicProProfile(DirectoryProProfile pro) {
     final activeFilter = _directoryViewModel.filter;
     _navigatorKey.currentState?.push(
@@ -206,23 +376,23 @@ class _BunyanAppState extends State<BunyanApp> {
           highlightedWorkType: activeFilter.workType,
           highlightedGovernorateId: activeFilter.governorateId,
           highlightedDirectorateId: activeFilter.directorateId,
-          onContactPro: () {
-            if (!_session.isAuthenticated) {
-              _pushFullScreenAuthGateway(
-                PendingAuthIntent(
-                  actionLabel: 'مراسلة وطلب خدمة من ${pro.name}',
-                  workType: activeFilter.workType,
-                  targetProId: pro.id,
-                  targetTab: BunyanTab.explore,
-                ),
-                returnToProProfile: true,
-              );
-              return;
-            }
-            _showAuthenticatedFeedback(
-              'فتح نافذة التواصل وطلب الخدمة الموحدة مع «${pro.name}» (الشاشة 08 التالية)',
-            );
-          },
+          onContactPro: () => _handleContactPro(
+            pro,
+            returnToProProfile: true,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openRequestThread(ServiceRequest req) {
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => RequestDetailsThreadScreen(
+          requestId: req.id,
+          requestsRepository: _requestsRepo,
+          session: _session,
+          activeProProfile: _activeVerifiedPro,
         ),
       ),
     );
@@ -254,8 +424,15 @@ class _BunyanAppState extends State<BunyanApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       home: ListenableBuilder(
-        listenable: _session,
+        listenable: Listenable.merge([_session, _requestsRepo]),
         builder: (context, _) {
+          final unreadCount = _session.isAuthenticated
+              ? _requestsRepo.unreadCountForUser(
+                  userEmail: _session.userEmail,
+                  activePro: _activeVerifiedPro,
+                )
+              : 0;
+
           return PopScope(
             canPop: !(_selectedTab == BunyanTab.explore &&
                 _isShowingDirectoryInExplore),
@@ -269,7 +446,7 @@ class _BunyanAppState extends State<BunyanApp> {
             child: BunyanAdaptiveShell(
               hasProWorkspace: _session.hasProWorkspace,
               selectedTab: _selectedTab,
-              unreadMessagesCount: _session.isAuthenticated ? 2 : 0,
+              unreadMessagesCount: unreadCount,
               onTabSelected: (tab) {
                 if (!_session.isAuthenticated && tab != BunyanTab.explore) {
                   _pushFullScreenAuthGateway(
@@ -305,43 +482,19 @@ class _BunyanAppState extends State<BunyanApp> {
                 setState(() => _isShowingDirectoryInExplore = false);
               },
               onOpenProProfile: _openPublicProProfile,
-              onContactPro: (pro) {
-                if (!_session.isAuthenticated) {
-                  _pushFullScreenAuthGateway(
-                    PendingAuthIntent(
-                      actionLabel: 'مراسلة ${pro.name}',
-                      targetProId: pro.id,
-                      targetTab: BunyanTab.explore,
-                    ),
-                  );
-                  return;
-                }
-                _showAuthenticatedFeedback('فتح محادثة مع ${pro.name}');
-              },
+              onContactPro: (pro) => _handleContactPro(pro),
               onStartServiceRequest: ({
                 categoryId,
                 workType,
                 governorateId,
                 directorateId,
-              }) {
-                if (!_session.isAuthenticated) {
-                  _pushFullScreenAuthGateway(
-                    PendingAuthIntent(
-                      actionLabel: workType != null
-                          ? 'طلب خدمة ($workType)'
-                          : 'إرسال طلب خدمة',
-                      workType: workType,
-                      targetTab: BunyanTab.explore,
-                    ),
-                  );
-                  return;
-                }
-                _showAuthenticatedFeedback(
-                  workType != null
-                      ? 'فتح نموذج طلب الخدمة: $workType'
-                      : 'فتح نموذج طلب الخدمة',
-                );
-              },
+              }) =>
+                  _handleStartPublishedRequest(
+                categoryId: categoryId,
+                workType: workType,
+                governorateId: governorateId,
+                directorateId: directorateId,
+              ),
             )
           : OwnerHomeScreen(
               viewModel: _ownerHomeViewModel,
@@ -355,35 +508,24 @@ class _BunyanAppState extends State<BunyanApp> {
                 _directoryViewModel.enterDirectory(categoryId: category.id);
                 setState(() => _isShowingDirectoryInExplore = true);
               },
-              onRequestService: (workType) {
-                if (!_session.isAuthenticated) {
-                  _pushFullScreenAuthGateway(
-                    PendingAuthIntent(
-                      actionLabel: workType != null
-                          ? 'طلب خدمة ($workType)'
-                          : 'إرسال طلب خدمة',
-                      workType: workType,
-                    ),
-                  );
-                  return;
-                }
-                _showAuthenticatedFeedback(
-                  workType != null
-                      ? 'فتح نموذج طلب الخدمة: $workType'
-                      : 'فتح نموذج طلب الخدمة',
-                );
-              },
+              onRequestService: (workType) =>
+                  _handleStartPublishedRequest(workType: workType),
             ),
-      BunyanTab.myProjects => const _UpcomingSectionState(
-          icon: Icons.assignment_outlined,
-          title: 'مشاريعي وطلباتي',
-          subtitle: 'تُعرض هنا مشاريعك وطلبات الخدمة وعروض المهنيين.',
+      BunyanTab.myProjects => _MyProjectsTabBody(
+          session: _session,
+          requestsRepository: _requestsRepo,
+          onRequestServiceTap: () => _openServiceRequestScreen(),
+          onOpenRequest: _openRequestThread,
         ),
-      BunyanTab.myBusiness => MyBusinessTabScreen(session: _session),
-      BunyanTab.messages => const _UpcomingSectionState(
-          icon: Icons.chat_bubble_outline_rounded,
-          title: 'الرسائل',
-          subtitle: 'محادثات الطلبات والمشاريع المرتبطة بسياقها.',
+      BunyanTab.myBusiness => MyBusinessTabScreen(
+          session: _session,
+          requestsRepository: _requestsRepo,
+        ),
+      BunyanTab.messages => _MessagesTabBody(
+          session: _session,
+          requestsRepository: _requestsRepo,
+          activeProProfile: _activeVerifiedPro,
+          onOpenRequest: _openRequestThread,
         ),
       BunyanTab.account => _AccountOverviewBody(
           session: _session,
@@ -407,6 +549,13 @@ class _BunyanAppState extends State<BunyanApp> {
               ),
             );
           },
+          onSwitchToVerifiedProDemo: () {
+            _session.completeSignIn(email: 'mimar@bunyan.ye');
+            setState(() => _selectedTab = BunyanTab.myBusiness);
+            _showAuthenticatedFeedback(
+              'تم التبديل إلى حساب المهني الموثّق: مكتب معمار اليمن',
+            );
+          },
           onSignedOut: () {
             _session.signOut();
             setState(() {
@@ -419,16 +568,465 @@ class _BunyanAppState extends State<BunyanApp> {
   }
 }
 
+/// تبويب «مشاريعي»: يعرض الحالة الفارغة الموصى بها مع زر «اطلب خدمة» أو قائمة الطلبات الحية.
+class _MyProjectsTabBody extends StatelessWidget {
+  const _MyProjectsTabBody({
+    required this.session,
+    required this.requestsRepository,
+    required this.onRequestServiceTap,
+    required this.onOpenRequest,
+  });
+
+  final AuthSessionController session;
+  final ServiceRequestsRepository requestsRepository;
+  final VoidCallback onRequestServiceTap;
+  final ValueChanged<ServiceRequest> onOpenRequest;
+
+  @override
+  Widget build(BuildContext context) {
+    final myRequests =
+        requestsRepository.requestsForOwner(session.userEmail);
+
+    return ColoredBox(
+      color: BunyanColors.scaffoldBg,
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.all(BunyanSpacing.md),
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'مشاريعي وطلباتي',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    if (myRequests.isNotEmpty)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        onPressed: onRequestServiceTap,
+                        icon: const Icon(Icons.add_rounded, size: 17),
+                        label: const Text(
+                          'اطلب خدمة',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (myRequests.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: const BoxDecoration(
+                              color: BunyanColors.primary50,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.assignment_outlined,
+                              size: 28,
+                              color: BunyanColors.primary800,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'ستجد هنا طلباتك بعد إرسالها',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: BunyanColors.inkPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'ابدأ بإرسال طلب مباشر لمهني اخترته أو انشر طلباً ليصلك رد المهنيين الموثّقين.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.8,
+                              height: 1.45,
+                              color: BunyanColors.inkMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            key: const ValueKey<String>(
+                              'empty_projects_request_btn',
+                            ),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(180, 44),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            onPressed: onRequestServiceTap,
+                            icon: const Icon(Icons.add_task_rounded, size: 18),
+                            label: const Text('اطلب خدمة'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  for (final req in myRequests) ...[
+                    _OwnerRequestCard(
+                      request: req,
+                      onTap: () => onOpenRequest(req),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OwnerRequestCard extends StatelessWidget {
+  const _OwnerRequestCard({
+    required this.request,
+    required this.onTap,
+  });
+
+  final ServiceRequest request;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isReplied = request.status == ServiceRequestStatus.replied;
+    final hasUnreadReply =
+        request.messages.any((m) => m.isFromPro && !m.isReadByOwner);
+
+    return Card(
+      child: InkWell(
+        key: ValueKey<String>('owner_request_card_${request.id}'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      request.workType,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: BunyanColors.inkPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  BunyanStatusBadge(
+                    label: request.statusLabel,
+                    type: isReplied
+                        ? BunyanBadgeType.verified
+                        : BunyanBadgeType.warning,
+                    icon: isReplied
+                        ? Icons.mark_chat_read_outlined
+                        : Icons.schedule_rounded,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                request.targetProName != null
+                    ? 'إلى: ${request.targetProName}'
+                    : 'طلب منشور للمهنيين الموثّقين',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: BunyanColors.primary800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${request.projectTitle} • ${request.locationLabel}',
+                style: const TextStyle(
+                  fontSize: 12.2,
+                  color: BunyanColors.inkMuted,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    hasUnreadReply
+                        ? 'رسالة جديدة من المهني'
+                        : '${request.messages.length} رسالة في المحادثة',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight:
+                          hasUnreadReply ? FontWeight.w700 : FontWeight.w500,
+                      color: hasUnreadReply
+                          ? BunyanColors.accent700
+                          : BunyanColors.inkMuted,
+                      fontFeatures: BunyanTypography.tabularNums,
+                    ),
+                  ),
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'فتح الطلب والمحادثة',
+                        style: TextStyle(
+                          fontSize: 12.4,
+                          fontWeight: FontWeight.w700,
+                          color: BunyanColors.primary800,
+                        ),
+                      ),
+                      SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 13,
+                        color: BunyanColors.primary800,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// تبويب «الرسائل»: يعرض المحادثات الفعلية المرتبطة بالطلبات بدون عدّادات وهمية.
+class _MessagesTabBody extends StatelessWidget {
+  const _MessagesTabBody({
+    required this.session,
+    required this.requestsRepository,
+    required this.activeProProfile,
+    required this.onOpenRequest,
+  });
+
+  final AuthSessionController session;
+  final ServiceRequestsRepository requestsRepository;
+  final DirectoryProProfile? activeProProfile;
+  final ValueChanged<ServiceRequest> onOpenRequest;
+
+  @override
+  Widget build(BuildContext context) {
+    final ownerReqs = requestsRepository.requestsForOwner(session.userEmail);
+    final proReqs = requestsRepository.incomingRequestsForPro(activeProProfile);
+
+    final seenIds = <String>{};
+    final combined = <ServiceRequest>[];
+    for (final r in [...proReqs, ...ownerReqs]) {
+      if (seenIds.add(r.id)) {
+        combined.add(r);
+      }
+    }
+
+    return ColoredBox(
+      color: BunyanColors.scaffoldBg,
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.all(BunyanSpacing.md),
+              children: [
+                Text(
+                  'الرسائل',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 14),
+                if (combined.isEmpty)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: const BoxDecoration(
+                              color: BunyanColors.primary50,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              size: 28,
+                              color: BunyanColors.primary800,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'لا توجد رسائل بعد',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: BunyanColors.inkPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'عند مراسلة مهني أو استقبال رد على طلبك، ستفتح المحادثة المرتبطة بالطلب هنا.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.8,
+                              height: 1.45,
+                              color: BunyanColors.inkMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  for (final req in combined) ...[
+                    _MessageThreadTile(
+                      request: req,
+                      actingAsPro: req.ownerEmail !=
+                              session.userEmail?.trim().toLowerCase() &&
+                          activeProProfile != null,
+                      onTap: () => onOpenRequest(req),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageThreadTile extends StatelessWidget {
+  const _MessageThreadTile({
+    required this.request,
+    required this.actingAsPro,
+    required this.onTap,
+  });
+
+  final ServiceRequest request;
+  final bool actingAsPro;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final lastMsg = request.messages.isNotEmpty ? request.messages.last : null;
+    final unread = request.messages.where((m) {
+      if (actingAsPro) return !m.isFromPro && !m.isReadByPro;
+      return m.isFromPro && !m.isReadByOwner;
+    }).length;
+
+    return Card(
+      child: ListTile(
+        key: ValueKey<String>('message_thread_tile_${request.id}'),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        leading: CircleAvatar(
+          backgroundColor:
+              unread > 0 ? BunyanColors.accent500 : BunyanColors.primary800,
+          child: const Icon(
+            Icons.chat_bubble_outline_rounded,
+            size: 18,
+            color: Colors.white,
+          ),
+        ),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                actingAsPro
+                    ? request.ownerName
+                    : (request.targetProName ?? request.workType),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (unread > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: BunyanColors.accent500,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '$unread',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: BunyanTypography.tabularNums,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${request.workType} • ${request.locationLabel}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.8,
+                color: BunyanColors.primary800,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (lastMsg != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                lastMsg.text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            ],
+          ],
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
 /// تبويب «حسابي» للمستخدم المسجّل وفق الإصدار 03 (الصفحة 7).
 class _AccountOverviewBody extends StatelessWidget {
   const _AccountOverviewBody({
     required this.session,
     required this.onOpenProSetup,
+    required this.onSwitchToVerifiedProDemo,
     required this.onSignedOut,
   });
 
   final AuthSessionController session;
   final VoidCallback onOpenProSetup;
+  final VoidCallback onSwitchToVerifiedProDemo;
   final VoidCallback onSignedOut;
 
   @override
@@ -538,59 +1136,51 @@ class _AccountOverviewBody extends StatelessWidget {
                     onTap: onOpenProSetup,
                   ),
                 ),
+                if (email.toLowerCase() != 'mimar@bunyan.ye') ...[
+                  const SizedBox(height: 10),
+                  Card(
+                    child: ListTile(
+                      key: const ValueKey<String>(
+                        'switch_to_mimar_pro_demo_tile',
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      leading: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: BunyanColors.verifiedBg,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.verified_user_rounded,
+                          color: BunyanColors.verifiedInk,
+                        ),
+                      ),
+                      title: const Text(
+                        'تجربة حساب المهني الموثّق (معمار اليمن)',
+                        style: TextStyle(
+                          fontSize: 13.8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'انتقل لحساب المهني المعتمد لاستلام طلبات الملاك والرد عليها في تبويب «أعمالي».',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      onTap: onSwitchToVerifiedProDemo,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
+                  key: const ValueKey<String>('account_sign_out_btn'),
                   onPressed: onSignedOut,
                   icon: const Icon(Icons.logout_rounded, size: 18),
                   label: const Text('تسجيل الخروج'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _UpcomingSectionState extends StatelessWidget {
-  const _UpcomingSectionState({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: BunyanColors.scaffoldBg,
-      child: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  decoration: const BoxDecoration(
-                    color: BunyanColors.primary50,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, size: 28, color: BunyanColors.primary800),
-                ),
-                const SizedBox(height: 14),
-                Text(title, style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
             ),

@@ -548,6 +548,7 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
                                       rating: pro.rating,
                                       reviewCount: pro.reviewCount,
                                       merits: item.matchReasons,
+                                      matchExplanation: item.matchExplanation,
                                       portfolioAssets: pro.portfolioAssets,
                                       isVerified: pro.isVerified,
                                       onTap: () => widget.onOpenProProfile(pro),
@@ -845,7 +846,7 @@ class _DirectoryResultsBar extends StatelessWidget {
                     ),
                     SizedBox(width: 4),
                     Text(
-                      'أطلب خدمة',
+                      'اطلب خدمة',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -1111,7 +1112,7 @@ class _LocationFilterSheetState extends State<_LocationFilterSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'المحافظة',
+                    'المناطق المتاحة حاليًا',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -1120,7 +1121,7 @@ class _LocationFilterSheetState extends State<_LocationFilterSheet> {
                   ),
                   const SizedBox(height: 3),
                   const Text(
-                    'اختر مدينة أو محافظة المشروع لعرض المهنيين الذين تغطي خدماتهم منطقتك.',
+                    'اختر المحافظة أو المديرية لعرض المهنيين الذين تغطي خدماتهم موقع مشروعك.',
                     style: TextStyle(
                       fontSize: 12.2,
                       color: BunyanColors.inkMuted,
