@@ -1088,46 +1088,17 @@ class _AccountOverviewBody extends StatelessWidget {
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ],
-                              const SizedBox(height: 4),
-                              InkWell(
-                                key: const ValueKey<String>(
-                                  'edit_user_phone_btn',
+                              if (session.userPhone.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(
+                                    '${session.userCountryCode} ${session.userPhone}',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
                                 ),
-                                borderRadius: BorderRadius.circular(4),
-                                onTap: () => _openEditPhoneDialog(context),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.phone_outlined,
-                                      size: 13.5,
-                                      color: BunyanColors.primary800,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    if (session.userPhone.isNotEmpty)
-                                      Directionality(
-                                        textDirection: TextDirection.ltr,
-                                        child: Text(
-                                          '${session.userCountryCode} ${session.userPhone}',
-                                          style: const TextStyle(
-                                            fontSize: 12.2,
-                                            fontWeight: FontWeight.w600,
-                                            color: BunyanColors.primary800,
-                                          ),
-                                        ),
-                                      )
-                                    else
-                                      const Text(
-                                        'أضف رقم جوالك للتواصل السريع',
-                                        style: TextStyle(
-                                          fontSize: 12.0,
-                                          fontWeight: FontWeight.w600,
-                                          color: BunyanColors.primary800,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
@@ -1230,44 +1201,5 @@ class _AccountOverviewBody extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _openEditPhoneDialog(BuildContext context) async {
-    final phoneController = TextEditingController(text: session.userPhone);
-    final saved = await showDialog<String>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: BunyanColors.cardBg,
-        surfaceTintColor: Colors.transparent,
-        title: const Text(
-          'رقم الهاتف للتواصل',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        content: TextField(
-          controller: phoneController,
-          keyboardType: TextInputType.phone,
-          textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(
-            labelText: 'رقم الجوال (+967)',
-            hintText: '771 234 567',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogCtx).pop(phoneController.text.trim()),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
-    );
-    phoneController.dispose();
-    if (saved != null && saved.isNotEmpty) {
-      session.updateUserContact(phoneNumber: saved);
-    }
   }
 }

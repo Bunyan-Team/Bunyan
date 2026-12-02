@@ -636,19 +636,16 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('choice_seeker')));
       await tester.pumpAndSettle();
 
-      final phoneField =
-          find.byKey(const ValueKey<String>('onboarding_phone_input'));
-      await tester.ensureVisible(phoneField);
-      await tester.pumpAndSettle();
-      await tester.enterText(phoneField, '777123456');
-      await tester.pumpAndSettle();
+      // لا يُطلب رقم الهاتف في شاشة التسجيل؛ يُدخله العميل عند مراسلة المهني
+      expect(
+        find.byKey(const ValueKey<String>('onboarding_phone_input')),
+        findsNothing,
+      );
       await tester.tap(
         find.byKey(const ValueKey<String>('usage_continue_btn')),
       );
       await tester.pumpAndSettle();
 
-      // التحقق من حفظ رقم الهاتف في الحساب ثم الانتقال إلى «استكشف»
-      expect(find.textContaining('777123456'), findsOneWidget);
       await tester.tap(find.text('استكشف'));
       await tester.pumpAndSettle();
 
@@ -695,9 +692,12 @@ void main() {
 
       expect(find.text('راسل المهني'), findsOneWidget);
       expect(find.text('expat@bunyan.ye'), findsOneWidget);
-      expect(find.text('777123456'), findsOneWidget);
       expect(find.text('أمانة العاصمة — شعوب'), findsOneWidget);
 
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('contact_pro_phone_input')),
+        '777123456',
+      );
       await tester.enterText(
         find.byKey(const ValueKey<String>('contact_pro_message_input')),
         'أحتاج إشرافاً هندسياً على بناء دورين في شعوب مع تقارير دورية مصوّرة.',
