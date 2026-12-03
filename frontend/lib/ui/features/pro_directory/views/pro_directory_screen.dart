@@ -181,17 +181,6 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
         ),
       );
     }
-    if (f.verifiedOnly) {
-      chips.add(
-        _AppliedChipSpec(
-          id: 'verified_only',
-          label: 'ترخيص موثّق فقط',
-          onRemove: () => widget.viewModel.applyAllFilters(
-            f.copyWith(verifiedOnly: false),
-          ),
-        ),
-      );
-    }
     if (f.minRating != null) {
       final ratingLabel = 'تقييم ${f.minRating!.toStringAsFixed(1)}+';
       chips.add(
@@ -1558,31 +1547,6 @@ class _AllFiltersSheetState extends State<_AllFiltersSheet> {
                   title: 'نوع العمل',
                   value: _workTypeValueLabel,
                   onTap: _pickWorkTypeInsideAllFilters,
-                ),
-                const Divider(indent: 16),
-                SwitchListTile(
-                  contentPadding: const EdgeInsetsDirectional.fromSTEB(
-                    16,
-                    2,
-                    16,
-                    2,
-                  ),
-                  title: const Text(
-                    'ترخيص موثّق فقط',
-                    style: TextStyle(
-                      fontSize: 14.0,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: const Text(
-                    'إظهار الحسابات المعتمدة بشهادة توثيق سارية',
-                    style: TextStyle(fontSize: 12.0),
-                  ),
-                  value: _draft.verifiedOnly,
-                  activeTrackColor: BunyanColors.primary800,
-                  onChanged: (val) => setState(
-                    () => _draft = _draft.copyWith(verifiedOnly: val),
-                  ),
                 ),
                 const Divider(indent: 16),
                 SwitchListTile(

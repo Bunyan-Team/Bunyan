@@ -101,7 +101,7 @@ class MyBusinessTabScreen extends StatelessWidget {
               Icons.info_outline_rounded,
             ),
           ProProfileState.verified => (
-              'موثّق',
+              'معتمد',
               BunyanBadgeType.verified,
               Icons.verified_rounded,
             ),
@@ -114,14 +114,14 @@ class MyBusinessTabScreen extends StatelessWidget {
 
         final (cardTitle, cardSubtitle, ctaLabel, ctaIcon) = switch (state) {
           ProProfileState.verified => (
-              'ملفك المهني موثّق وجاهز لاستقبال الفرص',
+              'ملفك المهني معتمد وجاهز لاستقبال الفرص',
               'يمكن للملاك الآن العثور عليك في الدليل وإرسال طلبات الخدمة إليك مباشرة.',
               'عرض أو تعديل الملف المهني',
               Icons.visibility_outlined,
             ),
           ProProfileState.underReview => (
-              'طلب توثيق ملفك المهني قيد المراجعة',
-              'تراجع إدارة بُنيان بيانات نشاطك والوثائق المرفقة قبل تفعيل شارة التوثيق.',
+              'طلب اعتماد ملفك المهني قيد المراجعة',
+              'تراجع إدارة بُنيان بيانات نشاطك والوثائق المرفقة قبل تفعيل حسابك في الدليل.',
               'عرض الملف المرسل',
               Icons.visibility_outlined,
             ),

@@ -286,34 +286,6 @@ class _BunyanProCardState extends State<BunyanProCard> {
                               color: BunyanColors.inkMuted,
                             ),
                           ),
-                        if (widget.isVerified) ...[
-                          const Text(
-                            '•',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: BunyanColors.inkHint,
-                            ),
-                          ),
-                          const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.verified_user_rounded,
-                                size: 15.5,
-                                color: BunyanColors.verifiedInk,
-                              ),
-                              SizedBox(width: 4),
-                              Text(
-                                'ترخيص موثّق',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: BunyanColors.inkPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
                       ],
                     ),
 

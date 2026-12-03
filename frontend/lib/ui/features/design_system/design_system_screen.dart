@@ -82,7 +82,7 @@ class DesignSystemScreen extends StatelessWidget {
                   runSpacing: 10,
                   children: [
                     BunyanStatusBadge(
-                      label: 'مرخّص وموثق · معتمد',
+                      label: 'ملف معتمد · نشط',
                       type: BunyanBadgeType.verified,
                       icon: Icons.verified_outlined,
                     ),
@@ -124,7 +124,7 @@ class DesignSystemScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'ابحث عن مهنيين موثقين لبناء عقارك',
+                      'ابحث عن مهنيين معتمدين لبناء عقارك',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 6),

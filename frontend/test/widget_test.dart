@@ -354,7 +354,7 @@ void main() {
 
       expect(session.proProfileState, ProProfileState.underReview);
       expect(find.text('قيد مراجعة الإدارة'), findsOneWidget);
-      expect(find.text('طلب توثيق ملفك المهني قيد المراجعة'), findsOneWidget);
+      expect(find.text('طلب اعتماد ملفك المهني قيد المراجعة'), findsOneWidget);
       // التحقق من بقاء التبويبات الخمسة كاملة في الشاشة الرئيسية
       expect(find.text('استكشف'), findsOneWidget);
       expect(find.text('أعمالي'), findsWidgets);
@@ -388,7 +388,7 @@ void main() {
         tester.getRect(find.text('كل الفلاتر')).right,
         greaterThan(tester.getRect(find.text('الموقع')).right),
       );
-      expect(find.text('ترخيص موثّق'), findsWidgets);
+      expect(find.text('ترخيص موثّق'), findsNothing);
       expect(find.textContaining('على بُنيان'), findsWidgets);
       expect(
         find.bySemanticsLabel('أزل فلتر مقاولون وشركات بناء'),
@@ -652,11 +652,18 @@ void main() {
       await tester.tap(find.text('استكشف'));
       await tester.pumpAndSettle();
 
-      // 2. يبحث بـ «اشراف» (بدون همزة) ويختار مديرية «شعوب»
+      // 2. يبحث بـ «اشراف» (بدون همزة) من شاشة «ابحث في بُنيان» ثم ينتقل لشاشة الفلترة ويختار مديرية «شعوب»
       await tester.tap(find.byKey(const ValueKey<String>('home_search_bar_tap')));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField).first, 'اشراف');
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('global_bunyan_search_input')),
+        'اشراف',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('global_search_submit_tile')),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey<String>('filter_btn_location')));
@@ -795,6 +802,16 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('home_search_bar_tap')));
       await tester.pumpAndSettle();
 
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('global_bunyan_search_input')),
+        'موقص',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('global_search_submit_tile')),
+      );
+      await tester.pumpAndSettle();
+
       final searchInput =
           find.byKey(const ValueKey<String>('directory_search_input'));
 
@@ -811,6 +828,124 @@ void main() {
       await verifyQuery('تمساح', 'مكتب الدقة للمساحة وتمساح الأراضي والفحص');
       await verifyQuery('طيرمانه', 'مؤسسة الصرح الحديث للعزل والترميم');
       await verifyQuery('السباك', 'فريق الخبير للسباكة والكهرباء والطاقة الشمسية');
+    },
+  );
+
+  testWidgets(
+    'Global Search («ابحث في بُنيان») deep profile search -> Filter screen + Get Matched Box -> Categories & Search -> 5-Step Recommendation Wizard -> Recommended Pros',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // 1. التحقق من مسمى «ابحث في بُنيان» وغياب ألفاظ «موثّق/موثوق» في الرئيسية
+      expect(find.text('ابحث في بُنيان'), findsOneWidget);
+      expect(find.textContaining('موثق'), findsNothing);
+      expect(find.textContaining('موثّق'), findsNothing);
+      expect(find.textContaining('موثوق'), findsNothing);
+
+      // 2. البحث الشامل داخل كامل ملف المهني (منطقة داخلية/ألبوم: «خور مكسر») والانتقال عند اختيار المهني لشاشة الفلترة
+      await tester.tap(find.byKey(const ValueKey<String>('home_search_bar_tap')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('global_bunyan_search_input')),
+        'خور مكسر',
+      );
+      await tester.pumpAndSettle();
+      final adenTile = find.byKey(
+        const ValueKey<String>('global_search_pro_pro_aden_coast'),
+      );
+      expect(adenTile, findsOneWidget);
+      await tester.tap(adenTile);
+      await tester.pumpAndSettle();
+
+      // التحقق من الوصول لشاشة الدليل والفلترة وبقاء شريط الفلاتر والنتيجة
+      expect(find.text('كل الفلاتر'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('pro_card_pro_aden_coast')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('directory_back_btn')));
+      await tester.pumpAndSettle();
+
+      // 3. الضغط على مربع التوصية «اطلب خدمة» -> شاشة الفئات الأربع والبحث الفوري -> الانتقال المباشر للخطوات الـ 5
+      await tester.tap(find.byKey(const ValueKey<String>('home_get_matched_box')));
+      await tester.pumpAndSettle();
+      expect(find.text('اختر الخدمة المطلوبة'), findsOneWidget);
+      expect(find.text('مهندسون ومكاتب هندسية'), findsOneWidget);
+      expect(find.text('مقاولون وشركات بناء'), findsOneWidget);
+      expect(find.text('معلمون وحرفيون'), findsOneWidget);
+      expect(find.text('مواد البناء والتوريد'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('service_selection_search_input')),
+        'عظم',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>(
+            'service_opt_مقاول بناء عظم (قواعد وأعمدة وأسقف)',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // التحقق من معالج الخطوات المتسلسل (1 من 5 ← 5 من 5)
+      expect(find.text('1 من 5'), findsOneWidget);
+      expect(find.text('أين يقع مشروعك؟'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('wizard_next_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 من 5'), findsOneWidget);
+      expect(find.text('طبيعة العمل المطلوب'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('wizard_next_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('3 من 5'), findsOneWidget);
+      expect(find.text('نوع العقار وحجم العمل'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('wizard_next_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('4 من 5'), findsOneWidget);
+      expect(find.text('متى تخطط للبدء؟'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('wizard_next_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('5 من 5'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('wizard_name_input')),
+        'ماجد المالك',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('wizard_email_input')),
+        'majed@bunyan.ye',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('wizard_phone_input')),
+        '771234567',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('submit_service_request_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // شاشة نتائج خوارزمية التوصية الفورية للمهنيين المناسبين ثم «مشاريعي»
+      expect(find.text('ترشيحات بُنيان لطلبك'), findsOneWidget);
+      expect(find.text('شركة الرواسي للمقاولات والإنشاءات'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('go_to_my_projects_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('مشاريعي وطلباتي'), findsOneWidget);
+      expect(find.text('مقاول بناء عظم (قواعد وأعمدة وأسقف)'), findsOneWidget);
     },
   );
 }

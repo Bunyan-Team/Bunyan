@@ -249,7 +249,7 @@ class _UsageSelectionScreenState extends State<UsageSelectionScreen> {
                         tileKey: const ValueKey<String>('choice_seeker'),
                         title: 'أبحث عن خدمة',
                         description:
-                            'لديّ منزل أو مشروع أريد بناءه أو تجديده، وأبحث عن أهل الخبرة الموثوقين لإنجازه بإتقان وراحة بال.',
+                            'لديّ منزل أو مشروع أريد بناءه أو تجديده، وأبحث عن أهل الخبرة والاختصاص لإنجازه بإتقان وراحة بال.',
                         icon: Icons.home_work_outlined,
                         isSelected: _selectedChoice ==
                             BunyanUsageChoice.seekingService,

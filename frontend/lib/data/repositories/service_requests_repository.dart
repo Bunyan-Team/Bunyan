@@ -213,7 +213,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
     return _requests.where((r) => r.ownerEmail == norm).toList();
   }
 
-  /// الطلبات الواردة للمهني الموثق: المباشرة الموجّهة له + المنشورة المطابقة لاختصاصه وتغطيته الجغرافية.
+  /// الطلبات الواردة للمهني المعتمد: المباشرة الموجّهة له + المنشورة المطابقة لاختصاصه وتغطيته الجغرافية.
   List<ServiceRequest> incomingRequestsForPro(DirectoryProProfile? pro) {
     if (pro == null) return const [];
     return _requests.where((r) {
@@ -264,22 +264,116 @@ class ServiceRequestsRepository extends ChangeNotifier {
     return count;
   }
 
-  /// عدد ومهنيو الدليل المؤهلون لاستلام الطلب المنشور (محرك التوصية المبدئي).
-  List<DirectoryProProfile> matchingVerifiedPros({
+  /// خوارزمية التوصية والترتيب الموزون للمهنيين المناسبين للطلب وفق:
+  /// 1) تطابق التخصص ونوع العمل (+40)
+  /// 2) القرب والتغطية الجغرافية الدقيقة للمديرية أو المحافظة (+25 / +18)
+  /// 3) معرض المشاريع المنفّذة (+15 للمطابقة، +8 للمعرض العام)
+  /// 4) السمعة والخبرة مع توازن البدء البارد للجدد (+15)
+  List<({DirectoryProProfile pro, int score, String reason})> rankRecommendedPros({
     required String categoryId,
     required String workType,
     required String governorateId,
     String? directorateId,
+    String? directorateName,
+    String? governorateName,
   }) {
-    return _directoryRepository.getAllProfiles().where((pro) {
-      return pro.isVerified &&
-          pro.categoryId == categoryId &&
+    final allApproved = _directoryRepository
+        .getAllProfiles()
+        .where((p) => p.isVerified)
+        .toList();
+
+    final exactCandidates = allApproved.where((pro) {
+      return pro.categoryId == categoryId &&
           pro.servicesProvided.contains(workType) &&
           pro.matchesLocation(
             governorateId: governorateId,
             directorateId: directorateId,
           );
     }).toList();
+
+    final candidates = exactCandidates.isNotEmpty
+        ? exactCandidates
+        : allApproved.where((pro) {
+            return pro.categoryId == categoryId &&
+                pro.matchesLocation(
+                  governorateId: governorateId,
+                  directorateId: directorateId,
+                );
+          }).toList();
+
+    final ranked = <({DirectoryProProfile pro, int score, String reason})>[];
+    final areaLabel = directorateName ?? governorateName ?? 'منطقة المشروع';
+
+    for (final pro in candidates) {
+      var score = 0;
+      final hasExactService = pro.servicesProvided.contains(workType);
+      if (hasExactService) {
+        score += 40;
+      } else {
+        score += 15;
+      }
+
+      final cov = pro.coverages[governorateId];
+      final directDirMatch = directorateId != null &&
+          cov != null &&
+          cov.directorateIds.contains(directorateId);
+      if (directDirMatch) {
+        score += 25;
+      } else {
+        score += 18;
+      }
+
+      final matchingAlbum = pro.albums.any((a) => a.workType == workType);
+      if (matchingAlbum) {
+        score += 15;
+      } else if (pro.hasPortfolio) {
+        score += 8;
+      }
+
+      if (pro.completedProjectsCount > 0 && pro.rating != null) {
+        score += (pro.rating! * 2).round() +
+            (pro.completedProjectsCount >= 15 ? 5 : 2);
+      } else {
+        // توازن البدء البارد للمهني الجديد المعتمد من الإدارة
+        score += 8;
+      }
+
+      final reasonParts = <String>[
+        if (hasExactService) 'متخصص في $workType',
+        'يخدم $areaLabel',
+        if (matchingAlbum) 'لديه أعمال منفّذة مماثلة',
+      ];
+
+      ranked.add((
+        pro: pro,
+        score: score,
+        reason: reasonParts.join(' • '),
+      ));
+    }
+
+    ranked.sort((a, b) {
+      final byScore = b.score.compareTo(a.score);
+      if (byScore != 0) return byScore;
+      return b.pro.completedProjectsCount.compareTo(
+        a.pro.completedProjectsCount,
+      );
+    });
+    return ranked;
+  }
+
+  /// عدد ومهنيو الدليل المناسبون لاستلام الطلب المنشور.
+  List<DirectoryProProfile> matchingVerifiedPros({
+    required String categoryId,
+    required String workType,
+    required String governorateId,
+    String? directorateId,
+  }) {
+    return rankRecommendedPros(
+      categoryId: categoryId,
+      workType: workType,
+      governorateId: governorateId,
+      directorateId: directorateId,
+    ).map((e) => e.pro).toList();
   }
 }
 

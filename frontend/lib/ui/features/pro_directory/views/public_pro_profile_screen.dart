@@ -78,98 +78,6 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
     return 'خبرة $years سنة';
   }
 
-  void _openVerificationSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFD8D4CC),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: BunyanColors.verifiedBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.verified_user_rounded,
-                    color: BunyanColors.verifiedInk,
-                    size: 21,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'ماذا يعني «ترخيص موثّق» في بُنيان؟',
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w700,
-                      color: BunyanColors.inkPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'راجعت إدارة منصة بُنيان وثائق الهوية ومزاولة المهنة/السجل التجاري لهذا المهني، كما اعتمدت صيغة العقد الخاصة به لربطها بعروض الأسعار المقبولة قبل التوقيع.',
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.55,
-                color: BunyanColors.inkMuted,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: BunyanColors.scaffoldBg,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: BunyanColors.border),
-              ),
-              child: const Text(
-                'حفاظاً على الخصوصية، تُحفظ نسخ الوثائق الرسمية لدى الإدارة المخوّلة فقط، وتظهر صيغة العقد الكاملة لأطراف المشروع عند قبول عرض السعر.',
-                style: TextStyle(
-                  fontSize: 12.4,
-                  height: 1.48,
-                  color: BunyanColors.inkPrimary,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              onPressed: () => Navigator.of(sheetContext).pop(),
-              child: const Text('حسناً، فهمت'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _openAlbumViewer(ProPortfolioAlbum album) {
     showModalBottomSheet<void>(
       context: context,
@@ -577,51 +485,6 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                                 color: BunyanColors.inkMuted,
                                               ),
                                             ),
-                                          if (pro.isVerified) ...[
-                                            Container(
-                                              width: 1,
-                                              height: 14,
-                                              color: const Color(0xFFD2CEC7),
-                                            ),
-                                            InkWell(
-                                              key: const ValueKey<String>(
-                                                'verified_license_info_btn',
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                              onTap: _openVerificationSheet,
-                                              child: const Padding(
-                                                padding: EdgeInsets.symmetric(
-                                                  horizontal: 4,
-                                                  vertical: 2,
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Icon(
-                                                      Icons
-                                                          .verified_user_rounded,
-                                                      size: 16,
-                                                      color: BunyanColors
-                                                          .verifiedInk,
-                                                    ),
-                                                    SizedBox(width: 4),
-                                                    Text(
-                                                      'ترخيص موثّق',
-                                                      style: TextStyle(
-                                                        fontSize: 12.8,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color: BunyanColors
-                                                            .inkPrimary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ],
                                         ],
                                       ),
                                     ],
@@ -900,14 +763,6 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                         label: 'الفئة المهنية',
                                         value: pro.categoryTitle,
                                       ),
-                                      if (pro.isVerified) ...[
-                                        const SizedBox(height: 14),
-                                        const _BusinessDetailItem(
-                                          label: 'حالة الترخيص والتوثيق',
-                                          value:
-                                              'هوية وترخيص موثّقان وصيغة عقد مراجعة ومعتمدة لدى إدارة بُنيان',
-                                        ),
-                                      ],
                                     ],
                                   ),
                                 ),

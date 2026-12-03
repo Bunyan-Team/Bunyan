@@ -106,6 +106,22 @@ class ProDirectoryViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// فتح الدليل مع تعبئة البحث أو التخصص أو الفئة مباشرة من شاشة «ابحث في بُنيان».
+  void enterDirectoryWithSearch({
+    String query = '',
+    String? categoryId,
+    String? workType,
+  }) {
+    _hasLoadError = false;
+    _filterAdjustmentBanner = null;
+    _filter = DirectoryFilterState(
+      searchQuery: query.trim(),
+      categoryId: categoryId,
+      workType: workType,
+    );
+    notifyListeners();
+  }
+
   void setSearchQuery(String query) {
     _filter = _filter.copyWith(searchQuery: query);
     notifyListeners();

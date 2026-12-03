@@ -1,5 +1,6 @@
 import '../../domain/models/directory_pro_profile.dart';
 import '../../domain/models/service_category.dart';
+import 'yemen_locations_repository.dart';
 
 /// تعريف نوع عمل / مهنة في السوق اليمني مع المسمى الواضح، الشرح العامي، والمرادفات البحثية.
 class WorkTypeTaxonomyEntry {
@@ -913,23 +914,60 @@ class YemeniTradesTaxonomy {
     }).toList(growable: false);
   }
 
-  /// تقييم ومطابقة ملف مهني ضد بحث حر قد يستخدم العامية اليمنية أو الفصحى.
-  static ({int score, String? matchedServiceTitle})? evaluateProForQuery(
+  /// تقييم ومطابقة ملف مهني ضد بحث شامل يفتش في الاسم، الفئة، الخدمات ومرادفاتها،
+  /// المناطق والمقر، المشاريع المنفّذة، النبذة، وتقييمات العملاء.
+  static ({int score, String? matchedServiceTitle, String matchSourceLabel})?
+      evaluateProForQuery(
     DirectoryProProfile pro,
     String rawQuery,
   ) {
     final normQ = normalizeArabicSearch(rawQuery);
     final tokens = _tokenize(normQ);
     if (tokens.isEmpty) {
-      return (score: 0, matchedServiceTitle: null);
+      return (
+        score: 0,
+        matchedServiceTitle: null,
+        matchSourceLabel: '',
+      );
+    }
+
+    const locationsRepo = YemenLocationsRepository();
+    final locationNames = <String>[pro.headquarters];
+    final govMap = {
+      for (final g in locationsRepo.getGovernorates()) g.id: g,
+    };
+    for (final cov in pro.coverages.values) {
+      if (!cov.isNotEmpty) continue;
+      locationNames.add(cov.governorateName);
+      final gov = govMap[cov.governorateId];
+      if (gov != null) {
+        if (cov.coversEntireGovernorate) {
+          for (final d in gov.directorates) {
+            locationNames.add(d.name);
+          }
+        } else {
+          for (final d in gov.directorates) {
+            if (cov.directorateIds.contains(d.id)) {
+              locationNames.add(d.name);
+            }
+          }
+        }
+      }
     }
 
     final normName = normalizeArabicSearch(pro.name);
     final normCat = normalizeArabicSearch(
       '${pro.categoryTitle} ${getAliasesForCategory(pro.categoryId).join(' ')}',
     );
-    final normBio = normalizeArabicSearch(
-      '${pro.bio} ${pro.albums.map((a) => '${a.title} ${a.summary} ${a.workType}').join(' ')}',
+    final normLocations = normalizeArabicSearch(locationNames.join(' '));
+    final normAlbums = normalizeArabicSearch(
+      pro.albums
+          .map((a) => '${a.title} ${a.locationLabel} ${a.workType} ${a.summary}')
+          .join(' '),
+    );
+    final normBioAndReviews = normalizeArabicSearch(
+      '${pro.bio} '
+      '${pro.reviews.map((r) => '${r.projectContext} ${r.comment} ${r.proReply ?? ''}').join(' ')}',
     );
 
     final serviceTexts = <({String title, String primary, String hints})>[];
@@ -947,7 +985,11 @@ class YemeniTradesTaxonomy {
       ..write(' ')
       ..write(normCat)
       ..write(' ')
-      ..write(normBio);
+      ..write(normLocations)
+      ..write(' ')
+      ..write(normAlbums)
+      ..write(' ')
+      ..write(normBioAndReviews);
     for (final s in serviceTexts) {
       everything
         ..write(' ')
@@ -986,20 +1028,56 @@ class YemeniTradesTaxonomy {
 
     score += bestServiceScore;
 
-    if (_matchesNormalized(normName, normQ) ||
-        tokens.every((t) => _matchesNormalized(normName, t))) {
-      score += 36;
-    } else if (tokens.any((t) => _matchesNormalized(normName, t))) {
+    final nameExact = _matchesNormalized(normName, normQ) ||
+        tokens.every((t) => _matchesNormalized(normName, t));
+    final namePartial = tokens.any((t) => _matchesNormalized(normName, t));
+    if (nameExact) {
+      score += 40;
+    } else if (namePartial) {
       score += 18;
     }
 
-    if (tokens.any((t) => _matchesNormalized(normCat, t))) {
-      score += 14;
-    }
-    if (tokens.any((t) => _matchesNormalized(normBio, t))) {
-      score += 8;
+    final locationHit = tokens.any((t) => _matchesNormalized(normLocations, t));
+    if (locationHit) {
+      score += 24;
     }
 
-    return (score: score, matchedServiceTitle: bestServiceMatch);
+    final catHit = tokens.any((t) => _matchesNormalized(normCat, t));
+    if (catHit) {
+      score += 18;
+    }
+
+    final albumsHit = tokens.any((t) => _matchesNormalized(normAlbums, t));
+    if (albumsHit) {
+      score += 16;
+    }
+
+    final bioReviewHit =
+        tokens.any((t) => _matchesNormalized(normBioAndReviews, t));
+    if (bioReviewHit) {
+      score += 12;
+    }
+
+    String sourceLabel;
+    if (nameExact) {
+      sourceLabel = 'تطابق في اسم المهني';
+    } else if (bestServiceMatch != null) {
+      sourceLabel = 'يقدّم: $bestServiceMatch';
+    } else if (locationHit) {
+      sourceLabel = 'يخدم منطقة البحث';
+    } else if (albumsHit) {
+      sourceLabel = 'في مشاريعه المنفّذة';
+    } else if (catHit) {
+      sourceLabel = 'ضمن فئة ${pro.categoryTitle}';
+    } else {
+      sourceLabel = 'في تفاصيل الملف والتقييمات';
+    }
+
+    return (
+      score: score,
+      matchedServiceTitle: bestServiceMatch,
+      matchSourceLabel: sourceLabel,
+    );
   }
 }
+

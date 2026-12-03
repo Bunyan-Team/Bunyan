@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_spacing.dart';
@@ -30,18 +29,11 @@ class OwnerHomeScreen extends StatefulWidget {
 }
 
 class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
-  Future<void> _openWorkTypePicker() async {
-    final chosen = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (context) => _WorkTypePickerSheet(
-        workTypes: widget.viewModel.workTypes,
-        initialSelection: widget.viewModel.selectedWorkType,
-      ),
-    );
-    if (chosen != null) {
-      widget.viewModel.selectWorkType(chosen);
+  void _handleStartMatching() {
+    if (widget.onRequestService != null) {
+      widget.onRequestService!(null);
+    } else {
+      _showStepFeedback('فتح شاشة اختيار الخدمة المطلوبة');
     }
   }
 
@@ -116,24 +108,7 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
                                 _RequestServiceHeroBanner(
                                   isRounded: isWide,
                                   isCompact: isCompactHeight,
-                                  selectedWorkType:
-                                      widget.viewModel.selectedWorkType,
-                                  onPickWorkTypeTap: _openWorkTypePicker,
-                                  onRequestPressed: () {
-                                    if (widget.onRequestService != null) {
-                                      widget.onRequestService!(
-                                        widget.viewModel.selectedWorkType,
-                                      );
-                                    } else {
-                                      final chosen =
-                                          widget.viewModel.selectedWorkType;
-                                      _showStepFeedback(
-                                        chosen != null
-                                            ? 'فتح نموذج طلب الخدمة: $chosen'
-                                            : 'فتح نموذج طلب الخدمة',
-                                      );
-                                    }
-                                  },
+                                  onStartMatchingTap: _handleStartMatching,
                                 ),
                                 _FourCategoriesSection(
                                   categories: widget.viewModel.categories,
@@ -220,11 +195,11 @@ class _HouzzSearchBarHeader extends StatelessWidget {
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'ابحث: مهندس، مقاول، سباك، مليّس، موقّص، رنّاق...',
+                                  'ابحث في بُنيان',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 13.2,
+                                    fontSize: 13.4,
                                     color: BunyanColors.inkMuted,
                                   ),
                                 ),
@@ -264,28 +239,21 @@ class _HouzzSearchBarHeader extends StatelessWidget {
   }
 }
 
-/// البانر العلوي الداكن لطلب الخدمة — مطابق لنِسَب وحواف Houzz (H01)
-/// ومصطلحات مرجع بُنيان («أطلب خدمة»).
+/// البانر العلوي الداكن لطلب الخدمة — مطابق لنِسَب وحواف Houzz (H01):
+/// كامل الصندوق الأبيض مدخل واحد موحّد ينتقل مباشرة إلى شاشة اختيار الفئة والخدمة.
 class _RequestServiceHeroBanner extends StatelessWidget {
   const _RequestServiceHeroBanner({
     required this.isRounded,
     required this.isCompact,
-    required this.selectedWorkType,
-    required this.onPickWorkTypeTap,
-    required this.onRequestPressed,
+    required this.onStartMatchingTap,
   });
 
   final bool isRounded;
   final bool isCompact;
-  final String? selectedWorkType;
-  final VoidCallback onPickWorkTypeTap;
-  final VoidCallback onRequestPressed;
+  final VoidCallback onStartMatchingTap;
 
   @override
   Widget build(BuildContext context) {
-    final hasSelection =
-        selectedWorkType != null && selectedWorkType!.isNotEmpty;
-
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
@@ -320,7 +288,7 @@ class _RequestServiceHeroBanner extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            'حدد نوع العمل ومدينتك وسنوصلك بالمهنيين الموثقين المناسبين.',
+            'حدد الخدمة وموقع مشروعك وسنوصلك بالمهنيين المناسبين.',
             style: TextStyle(
               color: BunyanColors.primary100,
               fontSize: isCompact ? 12.0 : 12.8,
@@ -328,91 +296,69 @@ class _RequestServiceHeroBanner extends StatelessWidget {
             ),
           ),
           SizedBox(height: isCompact ? 9 : 14),
-          // الصندوق الأبيض الداخلي بحواف Houzz الحادة الأنيقة (5px)
-          Container(
-            padding: EdgeInsets.all(isCompact ? 7 : 9),
-            decoration: BoxDecoration(
-              color: BunyanColors.cardBg,
+          // الصندوق الأبيض الموحّد: نقرة واحدة على الحقل أو الزر تفتح شاشة اختيار الخدمة
+          Material(
+            color: BunyanColors.cardBg,
+            borderRadius: BorderRadius.circular(5),
+            child: InkWell(
+              key: const ValueKey<String>('home_get_matched_box'),
               borderRadius: BorderRadius.circular(5),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Material(
-                  color: BunyanColors.cardBg,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
-                    side: BorderSide(
-                      color: hasSelection
-                          ? BunyanColors.primary700
-                          : const Color(0xFFDCD7CE),
-                    ),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(4),
-                    onTap: onPickWorkTypeTap,
-                    child: SizedBox(
+              onTap: onStartMatchingTap,
+              child: Padding(
+                padding: EdgeInsets.all(isCompact ? 7 : 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
                       height: isCompact ? 35 : 39,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                hasSelection
-                                    ? selectedWorkType!
-                                    : 'اختر نوع العمل',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: hasSelection
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: hasSelection
-                                      ? BunyanColors.inkPrimary
-                                      : BunyanColors.inkMuted,
-                                ),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: BunyanColors.cardBg,
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: const Color(0xFFDCD7CE)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.search_rounded,
+                            size: 17,
+                            color: BunyanColors.inkMuted,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'ما الخدمة التي تحتاجها؟',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.6,
+                                color: BunyanColors.inkMuted,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: 19,
-                              color: hasSelection
-                                  ? BunyanColors.primary800
-                                  : BunyanColors.inkMuted,
-                            ),
-                          ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: isCompact ? 6 : 8),
+                    Container(
+                      height: isCompact ? 35 : 39,
+                      decoration: BoxDecoration(
+                        color: BunyanColors.primary800,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        'اطلب خدمة',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.2,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-                SizedBox(height: isCompact ? 6 : 8),
-                SizedBox(
-                  height: isCompact ? 35 : 39,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: BunyanColors.primary800,
-                      foregroundColor: Colors.white,
-                      minimumSize: Size(0, isCompact ? 35 : 39),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                    onPressed: onRequestPressed,
-                    child: const Text(
-                      'اطلب خدمة',
-                      style: TextStyle(
-                        fontSize: 13.2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -557,124 +503,6 @@ class _FramelessCategoryTile extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// نافذة اختيار نوع العمل السريعة المستوحاة من اللقطة H02 (Get Expert Help).
-class _WorkTypePickerSheet extends StatefulWidget {
-  const _WorkTypePickerSheet({
-    required this.workTypes,
-    this.initialSelection,
-  });
-
-  final List<String> workTypes;
-  final String? initialSelection;
-
-  @override
-  State<_WorkTypePickerSheet> createState() => _WorkTypePickerSheetState();
-}
-
-class _WorkTypePickerSheetState extends State<_WorkTypePickerSheet> {
-  String _query = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final allowedSet = widget.workTypes.toSet();
-    final filteredEntries = YemeniTradesTaxonomy.filterWorkTypeEntries(_query)
-        .where((e) => allowedSet.contains(e.title))
-        .toList();
-
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.72,
-      minChildSize: 0.5,
-      maxChildSize: 0.92,
-      builder: (context, scrollController) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 10, 16, 6),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    tooltip: 'إغلاق',
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'اختر نوع العمل المطلوب',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: TextField(
-                onChanged: (value) => setState(() => _query = value),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search_rounded, size: 19),
-                  hintText: 'اكتب المهنة أو العمل (سباك، خرائط، عظم، رنج، نيس...)',
-                ),
-              ),
-            ),
-            const Divider(),
-            Expanded(
-              child: ListView.separated(
-                controller: scrollController,
-                itemCount: filteredEntries.length,
-                separatorBuilder: (_, _) => const Divider(indent: 16),
-                itemBuilder: (context, index) {
-                  final entry = filteredEntries[index];
-                  final workType = entry.title;
-                  final isSelected = workType == widget.initialSelection;
-                  return ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 4,
-                    ),
-                    title: Text(
-                      workType,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected
-                            ? BunyanColors.primary800
-                            : BunyanColors.inkPrimary,
-                      ),
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        entry.colloquialHint,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.8,
-                          color: BunyanColors.inkMuted,
-                        ),
-                      ),
-                    ),
-                    trailing: isSelected
-                        ? const Icon(
-                            Icons.check_circle_rounded,
-                            color: BunyanColors.primary800,
-                            size: 19,
-                          )
-                        : null,
-                    onTap: () => Navigator.of(context).pop(workType),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 }

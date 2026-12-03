@@ -640,9 +640,9 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                       const Divider(),
                       const SizedBox(height: 18),
 
-                      // 6. وثائق التوثيق وصيغة العقد الخاصة بالمهني
+                      // 6. وثائق الاعتماد وصيغة العقد الخاصة بالمهني
                       const Text(
-                        'وثائق التوثيق وصيغة العقد',
+                        'وثائق الاعتماد وصيغة العقد',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -651,7 +651,7 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'تراجع الإدارة هذه الوثائق لمنح ملفك شارة «موثّق» واعتماد صيغة عقدك في المشاريع.',
+                        'تراجع الإدارة هذه الوثائق لاعتماد نشاطك في بُنيان ومراجعة صيغة عقدك في المشاريع.',
                         style: TextStyle(
                           fontSize: 12.6,
                           height: 1.45,

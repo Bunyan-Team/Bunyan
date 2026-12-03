@@ -512,7 +512,7 @@ class _ContactProScreenState extends State<ContactProScreen> {
                                   child: Text(
                                     pro.reviewCount > 0
                                         ? '${pro.reviewCount} تقييم ومراجعة'
-                                        : 'ترخيص موثّق • ${pro.categoryTitle}',
+                                        : pro.categoryTitle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

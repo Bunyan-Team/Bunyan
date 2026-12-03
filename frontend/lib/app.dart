@@ -16,6 +16,7 @@ import 'ui/features/auth/views/auth_gateway_screen.dart';
 import 'ui/features/auth/views/email_auth_screen.dart';
 import 'ui/features/auth/views/usage_selection_screen.dart';
 import 'ui/features/owner_home/view_models/owner_home_view_model.dart';
+import 'ui/features/owner_home/views/global_search_screen.dart';
 import 'ui/features/owner_home/views/owner_home_screen.dart';
 import 'ui/features/pro_directory/view_models/pro_directory_view_model.dart';
 import 'ui/features/pro_directory/views/pro_directory_screen.dart';
@@ -25,6 +26,7 @@ import 'ui/features/pro_setup/views/pro_profile_setup_screen.dart';
 import 'ui/features/requests/views/contact_pro_screen.dart';
 import 'ui/features/requests/views/request_details_thread_screen.dart';
 import 'ui/features/requests/views/service_request_screen.dart';
+import 'ui/features/requests/views/service_selection_screen.dart';
 
 class BunyanApp extends StatefulWidget {
   const BunyanApp({
@@ -127,7 +129,70 @@ class _BunyanAppState extends State<BunyanApp> {
       );
   }
 
-  /// فتح الشاشة (08): إنشاء طلب خدمة (مباشر لمهني أو منشور للمؤهلين) والانتقال إلى «مشاريعي» فور الإرسال.
+  /// فتح شاشة البحث الشامل («ابحث في بُنيان») ثم الانتقال إلى شاشة الدليل والفلترة عند أي اختيار.
+  void _openGlobalSearchScreen() {
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (searchCtx) => GlobalSearchScreen(
+          initialQuery: _directoryViewModel.filter.searchQuery,
+          onSearchQuerySelected: (query) {
+            Navigator.of(searchCtx).pop();
+            if (!mounted) return;
+            _directoryViewModel.enterDirectoryWithSearch(query: query);
+            setState(() => _isShowingDirectoryInExplore = true);
+          },
+          onCategorySelected: (cat) {
+            Navigator.of(searchCtx).pop();
+            if (!mounted) return;
+            _directoryViewModel.enterDirectory(categoryId: cat.id);
+            setState(() => _isShowingDirectoryInExplore = true);
+          },
+          onWorkTypeSelected: (catId, workType) {
+            Navigator.of(searchCtx).pop();
+            if (!mounted) return;
+            _directoryViewModel.enterDirectoryWithSearch(
+              categoryId: catId,
+              workType: workType,
+            );
+            setState(() => _isShowingDirectoryInExplore = true);
+          },
+          onProSelectedForDirectory: (pro) {
+            Navigator.of(searchCtx).pop();
+            if (!mounted) return;
+            _directoryViewModel.enterDirectoryWithSearch(query: pro.name);
+            setState(() => _isShowingDirectoryInExplore = true);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// فتح شاشة اختيار الفئة والخدمة أولاً عند بدء طلب خدمة دون نوع عمل محدد، ثم الانتقال للخطوات الـ 5.
+  void _openServiceSelectionScreen({
+    String? initialCategoryId,
+    String? initialGovernorateId,
+    String? initialDirectorateId,
+  }) {
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (selectCtx) => ServiceSelectionScreen(
+          initialCategoryId: initialCategoryId,
+          onServiceSelected: (catId, workType) {
+            _openServiceRequestScreen(
+              categoryId: catId,
+              workType: workType,
+              governorateId: initialGovernorateId,
+              directorateId: initialDirectorateId,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// فتح الشاشة (08): معالج الخطوات المتسلسل (1 من 5 ← 5 من 5) ثم عرض الترشيحات والانتقال إلى «مشاريعي».
   void _openServiceRequestScreen({
     DirectoryProProfile? directPro,
     String? categoryId,
@@ -146,6 +211,7 @@ class _BunyanAppState extends State<BunyanApp> {
           initialWorkType: workType,
           initialGovernorateId: governorateId,
           initialDirectorateId: directorateId,
+          onContactRecommendedPro: (pro) => _handleContactPro(pro),
           onRequestSubmitted: (created) {
             Navigator.of(requestCtx).popUntil((route) => route.isFirst);
             if (!mounted) return;
@@ -153,7 +219,7 @@ class _BunyanAppState extends State<BunyanApp> {
             _showAuthenticatedFeedback(
               created.visibility == ServiceRequestVisibility.direct
                   ? 'تم إرسال طلبك إلى «${created.targetProName}» وحُفظ في مشاريعي'
-                  : 'تم نشر طلبك للمهنيين الموثّقين وحُفظ في مشاريعي',
+                  : 'تم إرسال طلبك للمهنيين المناسبين وحُفظ في مشاريعي',
             );
           },
         ),
@@ -342,19 +408,11 @@ class _BunyanAppState extends State<BunyanApp> {
     String? governorateId,
     String? directorateId,
   }) {
-    if (!_session.isAuthenticated) {
-      _pushFullScreenAuthGateway(
-        PendingAuthIntent(
-          actionLabel: workType != null
-              ? 'طلب خدمة ($workType)'
-              : 'إرسال طلب خدمة',
-          categoryId: categoryId,
-          workType: workType,
-          governorateId: governorateId,
-          directorateId: directorateId,
-          targetTab: BunyanTab.explore,
-          openRequestComposer: true,
-        ),
+    if (workType == null || workType.trim().isEmpty) {
+      _openServiceSelectionScreen(
+        initialCategoryId: categoryId,
+        initialGovernorateId: governorateId,
+        initialDirectorateId: directorateId,
       );
       return;
     }
@@ -500,12 +558,7 @@ class _BunyanAppState extends State<BunyanApp> {
             )
           : OwnerHomeScreen(
               viewModel: _ownerHomeViewModel,
-              onOpenDirectory: () {
-                _directoryViewModel.enterDirectory(
-                  preserveExistingIfNonePassed: true,
-                );
-                setState(() => _isShowingDirectoryInExplore = true);
-              },
+              onOpenDirectory: _openGlobalSearchScreen,
               onCategorySelected: (category) {
                 _directoryViewModel.enterDirectory(categoryId: category.id);
                 setState(() => _isShowingDirectoryInExplore = true);
@@ -516,7 +569,7 @@ class _BunyanAppState extends State<BunyanApp> {
       BunyanTab.myProjects => _MyProjectsTabBody(
           session: _session,
           requestsRepository: _requestsRepo,
-          onRequestServiceTap: () => _openServiceRequestScreen(),
+          onRequestServiceTap: () => _openServiceSelectionScreen(),
           onOpenRequest: _openRequestThread,
         ),
       BunyanTab.myBusiness => MyBusinessTabScreen(
@@ -555,7 +608,7 @@ class _BunyanAppState extends State<BunyanApp> {
             _session.completeSignIn(email: 'mimar@bunyan.ye');
             setState(() => _selectedTab = BunyanTab.myBusiness);
             _showAuthenticatedFeedback(
-              'تم التبديل إلى حساب المهني الموثّق: مكتب معمار اليمن',
+              'تم التبديل إلى حساب المهني: مكتب معمار اليمن',
             );
           },
           onSignedOut: () {
@@ -658,7 +711,7 @@ class _MyProjectsTabBody extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'ابدأ بإرسال طلب مباشر لمهني اخترته أو انشر طلباً ليصلك رد المهنيين الموثّقين.',
+                            'ابدأ بإرسال طلب مباشر لمهني اخترته أو أرسل طلباً لتصلك عروض المهنيين المناسبين.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12.8,
@@ -755,7 +808,7 @@ class _OwnerRequestCard extends StatelessWidget {
               Text(
                 request.targetProName != null
                     ? 'إلى: ${request.targetProName}'
-                    : 'طلب منشور للمهنيين الموثّقين',
+                    : 'طلب منشور للمهنيين المناسبين',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -1174,7 +1227,7 @@ class _AccountOverviewBody extends StatelessWidget {
                         ),
                       ),
                       title: const Text(
-                        'تجربة حساب المهني الموثّق (معمار اليمن)',
+                        'تجربة حساب المهني (معمار اليمن)',
                         style: TextStyle(
                           fontSize: 13.8,
                           fontWeight: FontWeight.w700,

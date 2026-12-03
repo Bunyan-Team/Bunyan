@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../../../../data/repositories/home_repository.dart';
-import '../../../../data/repositories/pro_directory_repository.dart';
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../data/repositories/yemen_locations_repository.dart';
+import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/service_request.dart';
@@ -12,10 +12,9 @@ import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../auth/view_models/auth_session_controller.dart';
 
-/// الشاشة (08): إنشاء طلب خدمة وتحديد من يراه — موحّدة الكيان بين المباشر والمنشور:
-/// - إذا انطلقت من «راسل المهني» (directPro != null): صفحة واحدة مركّزة ترث المهني وخدمته والموقع.
-/// - إذا انطلقت من «اطلب خدمة» (published): نموذج رشيق يحدد الفئة ونوع العمل والموقع والمؤهلين.
-/// - تدعم حفظ المدخلات، خيارات سريعة حسب الفئة، وإظهار الوجهة الصريحة قبل الإرسال (الإصدار 03).
+/// الشاشة (08 - مسار «اطلب خدمة» للتوصية):
+/// معالج خطوات متسلسل رشيق مخصّص لـ بُنيان MVP من 5 خطوات أساسية فقط (1 من 5 ← 5 من 5)،
+/// يجمع المعطيات الجوهرية، يشغّل خوارزمية التوصية، ويعرض أفضل المهنيين المناسبين مع حفظ الطلب في «مشاريعي».
 class ServiceRequestScreen extends StatefulWidget {
   const ServiceRequestScreen({
     required this.session,
@@ -26,6 +25,7 @@ class ServiceRequestScreen extends StatefulWidget {
     this.initialGovernorateId,
     this.initialDirectorateId,
     this.onRequestSubmitted,
+    this.onContactRecommendedPro,
     super.key,
   });
 
@@ -37,36 +37,45 @@ class ServiceRequestScreen extends StatefulWidget {
   final String? initialGovernorateId;
   final String? initialDirectorateId;
   final ValueChanged<ServiceRequest>? onRequestSubmitted;
+  final ValueChanged<DirectoryProProfile>? onContactRecommendedPro;
 
   @override
   State<ServiceRequestScreen> createState() => _ServiceRequestScreenState();
 }
 
 class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
-  final HomeRepository _homeRepo = const HomeRepository();
+  static const int _totalSteps = 5;
+
   final YemenLocationsRepository _locationsRepo =
       const YemenLocationsRepository();
-  final ProDirectoryRepository _directoryRepo = const ProDirectoryRepository();
 
-  late final TextEditingController _projectTitleController;
   late final TextEditingController _neighborhoodController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _phoneController;
 
   late List<ServiceCategory> _categories;
   late List<Governorate> _governorates;
 
-  late ServiceRequestVisibility _visibility;
-  String? _categoryId;
-  String? _workType;
+  int _step = 1;
+  late String _categoryId;
+  late String _workType;
   String? _governorateId;
   String? _directorateId;
-  final Set<String> _selectedQuickSpecs = <String>{};
-  String? _attachmentName;
-  String? _errorBanner;
-  bool _isCustomProjectTitle = false;
 
-  bool get _isDirectMode =>
-      widget.directPro != null && _visibility == ServiceRequestVisibility.direct;
+  String _executionStyle = '';
+  String _plansStatus = '';
+  String _propertyType = 'بيت مستقل أو فيلا';
+  String _projectScale = 'متوسط (3 إلى 6 لبن أو دور واحد)';
+  String _timeline = 'في أقرب وقت ممكن';
+  String? _attachmentName;
+  String _countryCode = '+967';
+  String? _errorBanner;
+
+  ServiceRequest? _createdRequest;
+  List<({DirectoryProProfile pro, int score, String reason})>
+      _recommendedPros = const [];
 
   @override
   void initState() {
@@ -76,60 +85,50 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
         ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
       }
     });
-    _categories = _homeRepo.getCategories();
+
+    _categories = YemeniTradesTaxonomy.getCategories();
     _governorates = _locationsRepo.getGovernorates();
 
-    final pro = widget.directPro;
-    _visibility = pro != null
-        ? ServiceRequestVisibility.direct
-        : ServiceRequestVisibility.published;
-
-    if (pro != null) {
-      _categoryId = pro.categoryId;
-      if (widget.initialWorkType != null &&
-          pro.servicesProvided.contains(widget.initialWorkType)) {
-        _workType = widget.initialWorkType;
-      } else if (pro.servicesProvided.isNotEmpty) {
-        _workType = pro.servicesProvided.first;
-      }
-    } else {
-      _categoryId = _resolveCategoryId(
-        initialCategoryId: widget.initialCategoryId,
-        workType: widget.initialWorkType,
-      );
-      final allowed = _homeRepo.getWorkTypes(categoryId: _categoryId);
-      if (widget.initialWorkType != null &&
-          allowed.contains(widget.initialWorkType)) {
-        _workType = widget.initialWorkType;
-      } else if (allowed.isNotEmpty) {
-        _workType = allowed.first;
-      }
-    }
-
-    _governorateId = widget.initialGovernorateId;
-    _directorateId = widget.initialDirectorateId;
-    if (_governorateId == null && pro != null && pro.coverages.isNotEmpty) {
-      final firstCov = pro.coverages.values.first;
-      _governorateId = firstCov.governorateId;
-      if (!firstCov.coversEntireGovernorate &&
-          firstCov.directorateIds.isNotEmpty) {
-        _directorateId = firstCov.directorateIds.first;
-      }
-    }
-    _governorateId ??= _governorates.first.id;
-
-    _projectTitleController = TextEditingController(
-      text: _suggestedProjectTitle(),
+    _categoryId = _resolveCategoryId(
+      initialCategoryId: widget.initialCategoryId,
+      workType: widget.initialWorkType,
     );
+    final workTypes = YemeniTradesTaxonomy.getWorkTypes(categoryId: _categoryId);
+    if (widget.initialWorkType != null &&
+        widget.initialWorkType!.trim().isNotEmpty) {
+      _workType = widget.initialWorkType!.trim();
+    } else {
+      _workType = workTypes.first;
+    }
+
+    _governorateId = widget.initialGovernorateId ?? _governorates.first.id;
+    _directorateId = widget.initialDirectorateId;
+
+    final execChoices = _executionChoices;
+    _executionStyle = execChoices.first;
+    _plansStatus = _planChoices.first;
+
     _neighborhoodController = TextEditingController();
     _descriptionController = TextEditingController();
+    _nameController = TextEditingController(
+      text: widget.session.userFullName ?? '',
+    );
+    _emailController = TextEditingController(
+      text: widget.session.userEmail ?? '',
+    );
+    _countryCode = widget.session.userCountryCode;
+    _phoneController = TextEditingController(
+      text: widget.session.userPhone,
+    );
   }
 
   @override
   void dispose() {
-    _projectTitleController.dispose();
     _neighborhoodController.dispose();
     _descriptionController.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -142,31 +141,10 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
       return initialCategoryId;
     }
     if (workType != null && workType.isNotEmpty) {
-      for (final cat in _categories) {
-        final types = _homeRepo.getWorkTypes(categoryId: cat.id);
-        if (types.contains(workType)) {
-          return cat.id;
-        }
-      }
+      final entry = YemeniTradesTaxonomy.findEntryByTitle(workType);
+      if (entry != null) return entry.categoryId;
     }
     return _categories.first.id;
-  }
-
-  Governorate? get _selectedGovernorate {
-    if (_governorateId == null) return null;
-    for (final g in _governorates) {
-      if (g.id == _governorateId) return g;
-    }
-    return null;
-  }
-
-  Directorate? get _selectedDirectorate {
-    final gov = _selectedGovernorate;
-    if (gov == null || _directorateId == null) return null;
-    for (final d in gov.directorates) {
-      if (d.id == _directorateId) return d;
-    }
-    return null;
   }
 
   ServiceCategory get _selectedCategory {
@@ -176,54 +154,72 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
     );
   }
 
-  List<String> get _availableWorkTypes {
-    if (widget.directPro != null &&
-        _visibility == ServiceRequestVisibility.direct) {
-      return widget.directPro!.servicesProvided;
-    }
-    return _homeRepo.getWorkTypes(categoryId: _categoryId);
+  Governorate get _selectedGovernorate {
+    return _governorates.firstWhere(
+      (g) => g.id == _governorateId,
+      orElse: () => _governorates.first,
+    );
   }
 
-  List<String> get _quickSpecChoices => switch (_categoryId) {
+  Directorate? get _selectedDirectorate {
+    if (_directorateId == null) return null;
+    for (final d in _selectedGovernorate.directorates) {
+      if (d.id == _directorateId) return d;
+    }
+    return null;
+  }
+
+  List<String> get _executionChoices => switch (_categoryId) {
         'engineering' => const [
-            'أرض فضاء جديدة',
-            'مبنى قائم',
-            'تتوفر بصيرة / رفع مساحي',
-            'يتطلب زيارة ميدانية',
+            'تصميم ومخططات جديدة',
+            'إشراف ميداني وتقارير دورية',
+            'تمساح / حصر كميات / فحص مبنى',
           ],
         'contracting' => const [
-            'شامل المواد (تسليم مفتاح)',
+            'تسليم مفتاح (شامل المواد والمصنعية)',
             'مصنعية فقط (عمل يد)',
-            'يوجد مخطط جاهز',
-            'يتطلب معاينة ميدانية',
+            'أريد مقارنة العرضين (بالمواد وبدونها)',
           ],
         'craftsmen' => const [
-            'تأسيس جديد',
-            'صيانة وإصلاح',
-            'المواد على المالك',
-            'معاينة مطلوبة',
+            'تأسيس وتشطيب عمل جديد',
+            'صيانة وإصلاح مشكلة قائمة',
+            'تجديد وتعديل جزئي',
           ],
         'materials' => const [
-            'توصيل للموقع',
-            'استلام من المستودع',
-            'دفعة واحدة',
-            'توريد على دفعات',
+            'توريد دفعة واحدة إلى الموقع',
+            'توريد على دفعات حسب مراحل البناء',
+            'تسليم من المستودع أو القلاب',
           ],
-        _ => const ['يتطلب معاينة ميدانية'],
+        _ => const ['تنفيذ كامل', 'معاينة أولًا'],
       };
 
-  String _suggestedProjectTitle() {
-    final shortWork = (_workType ?? 'مشروع بناء').split(' ').take(3).join(' ');
-    final dirName = _selectedDirectorate?.name ?? _selectedGovernorate?.name;
-    if (dirName != null && dirName.isNotEmpty) {
-      return '$shortWork — $dirName';
+  List<String> get _planChoices => switch (_categoryId) {
+        'materials' => const [
+            'تتوفر قائمة الكميات المطلوبة',
+            'أحتاج مساعدة في تقدير الكمية',
+          ],
+        _ => const [
+            'يوجد مخطط هندسي جاهز',
+            'توجد فكرة أو كروكي مبدئي',
+            'لا يوجد مخطط — يحتاج معاينة في الموقع',
+          ],
+      };
+
+  void _nextStep() {
+    FocusScope.of(context).unfocus();
+    setState(() => _errorBanner = null);
+    if (_step < _totalSteps) {
+      setState(() => _step++);
     }
-    return shortWork;
   }
 
-  void _refreshSuggestedTitle() {
-    if (!_isCustomProjectTitle) {
-      _projectTitleController.text = _suggestedProjectTitle();
+  void _prevStep() {
+    FocusScope.of(context).unfocus();
+    setState(() => _errorBanner = null);
+    if (_step > 1) {
+      setState(() => _step--);
+    } else {
+      Navigator.of(context).pop();
     }
   }
 
@@ -244,7 +240,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
           controller: controller,
           decoration: const InputDecoration(
             labelText: 'اسم الملف المرفق (اختياري)',
-            hintText: 'مثال: مخطط_السطح.pdf',
+            hintText: 'مثال: مخطط_الدور_الأول.pdf',
           ),
         ),
         actions: [
@@ -255,7 +251,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
           FilledButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('إرفاق الملف'),
+            child: const Text('إرفاق'),
           ),
         ],
       ),
@@ -266,495 +262,224 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
     }
   }
 
-  void _submitRequest() {
+  void _submitWizard() {
     FocusScope.of(context).unfocus();
-    final desc = _descriptionController.text.trim();
-    if (desc.length < 6) {
-      setState(() {
-        _errorBanner = 'يرجى كتابة وصف مختصر لما تحتاجه حتى يتمكن المهني من فهم نطاق العمل والرد عليك.';
-      });
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final phoneDigits = phone.replaceAll(RegExp(r'\D'), '').length;
+
+    if (!email.contains('@') || !email.contains('.')) {
+      setState(() => _errorBanner = 'يرجى إدخال بريد إلكتروني صحيح.');
+      return;
+    }
+    if (phoneDigits < 7) {
+      setState(
+        () => _errorBanner = 'يرجى إدخال رقم جوال صحيح لتواصل المهنيين معك.',
+      );
       return;
     }
 
-    final gov = _selectedGovernorate ?? _governorates.first;
-    final dir = _selectedDirectorate;
-    final ownerEmail = widget.session.userEmail ?? 'owner@bunyan.ye';
-    final ownerName = (widget.session.userFullName?.trim().isNotEmpty ?? false)
-        ? widget.session.userFullName!.trim()
-        : 'صاحب مشروع';
+    final name = _nameController.text.trim().isNotEmpty
+        ? _nameController.text.trim()
+        : (widget.session.userFullName?.trim().isNotEmpty ?? false)
+            ? widget.session.userFullName!.trim()
+            : email.split('@').first;
 
-    final ownerPhone = widget.session.userPhone.isNotEmpty
-        ? '${widget.session.userCountryCode} ${widget.session.userPhone}'
-        : '';
+    if (!widget.session.isAuthenticated) {
+      widget.session.completeSignIn(
+        email: email,
+        fullName: name,
+        countryCode: _countryCode,
+        phoneNumber: phone,
+        proState: ProProfileState.none,
+      );
+    } else {
+      widget.session.updateUserContact(
+        fullName: name,
+        countryCode: _countryCode,
+        phoneNumber: phone,
+      );
+    }
+
+    final gov = _selectedGovernorate;
+    final dir = _selectedDirectorate;
+    final areaTag = dir?.name ?? gov.name;
+    final shortWork = _workType.split(' ').take(3).join(' ');
+    final projectTitle = '$shortWork — $areaTag';
+
+    final quickSpecs = <String>[
+      _executionStyle,
+      _plansStatus,
+      _propertyType,
+      _projectScale,
+      _timeline,
+    ];
+
+    final customNotes = _descriptionController.text.trim();
+    final summaryDesc = customNotes.isNotEmpty
+        ? customNotes
+        : '$_workType • $_executionStyle • $_propertyType ($projectTitle) • البدء: $_timeline.';
 
     final created = widget.requestsRepository.createRequest(
-      ownerEmail: ownerEmail,
-      ownerName: ownerName,
-      ownerPhone: ownerPhone,
-      projectTitle: _projectTitleController.text.trim().isNotEmpty
-          ? _projectTitleController.text.trim()
-          : _suggestedProjectTitle(),
-      categoryId: _selectedCategory.id,
+      ownerEmail: email.toLowerCase(),
+      ownerName: name,
+      ownerPhone: '$_countryCode $phone',
+      projectTitle: projectTitle,
+      categoryId: _categoryId,
       categoryTitle: _selectedCategory.title,
-      workType: _workType ?? _availableWorkTypes.first,
+      workType: _workType,
       governorateId: gov.id,
       governorateName: gov.name,
       directorateId: dir?.id,
       directorateName: dir?.name,
       neighborhoodNote: _neighborhoodController.text.trim(),
-      quickSpecs: _selectedQuickSpecs.toList(),
-      description: desc,
+      quickSpecs: quickSpecs,
+      description: summaryDesc,
       attachmentName: _attachmentName,
-      visibility: _visibility,
-      targetProId: _isDirectMode ? widget.directPro!.id : null,
-      targetProName: _isDirectMode ? widget.directPro!.name : null,
+      visibility: ServiceRequestVisibility.published,
     );
 
-    if (widget.onRequestSubmitted != null) {
-      widget.onRequestSubmitted!(created);
-    } else if (mounted) {
-      Navigator.of(context).pop(created);
-    }
+    final ranked = widget.requestsRepository.rankRecommendedPros(
+      categoryId: _categoryId,
+      workType: _workType,
+      governorateId: gov.id,
+      directorateId: dir?.id,
+      directorateName: dir?.name,
+      governorateName: gov.name,
+    );
+
+    setState(() {
+      _errorBanner = null;
+      _createdRequest = created;
+      _recommendedPros = ranked;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final directPro = widget.directPro;
+    if (_createdRequest != null) {
+      return _RecommendationResultsView(
+        request: _createdRequest!,
+        recommendedPros: _recommendedPros,
+        onContactPro: (pro) {
+          if (widget.onContactRecommendedPro != null) {
+            widget.onContactRecommendedPro!(pro);
+          }
+        },
+        onGoToMyProjects: () {
+          if (widget.onRequestSubmitted != null) {
+            widget.onRequestSubmitted!(_createdRequest!);
+          } else {
+            Navigator.of(context).pop(_createdRequest);
+          }
+        },
+      );
+    }
+
     final gov = _selectedGovernorate;
     final dir = _selectedDirectorate;
-    final proCoversLocation = directPro == null ||
-        directPro.matchesLocation(
-          governorateId: gov?.id,
+    final matchCount = widget.requestsRepository
+        .rankRecommendedPros(
+          categoryId: _categoryId,
+          workType: _workType,
+          governorateId: gov.id,
           directorateId: dir?.id,
-        );
-
-    final qualifiedProsCount = _directoryRepo.getAllProfiles().where((pro) {
-      return pro.isVerified &&
-          pro.categoryId == _selectedCategory.id &&
-          (_workType == null || pro.servicesProvided.contains(_workType)) &&
-          pro.matchesLocation(
-            governorateId: gov?.id,
-            directorateId: dir?.id,
-          );
-    }).length;
+          directorateName: dir?.name,
+          governorateName: gov.name,
+        )
+        .length;
 
     return Scaffold(
-      backgroundColor: BunyanColors.scaffoldBg,
+      backgroundColor: Colors.white,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        backgroundColor: BunyanColors.cardBg,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
-        title: Text(
-          _isDirectMode ? 'مراسلة وطلب خدمة' : 'طلب خدمة جديد',
-          style: const TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w700,
-            color: BunyanColors.inkPrimary,
-          ),
-        ),
         leading: IconButton(
           key: const ValueKey<String>('request_screen_close_btn'),
           tooltip: 'إغلاق',
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(
             Icons.close_rounded,
+            size: 24,
             color: BunyanColors.inkPrimary,
           ),
         ),
+        title: Text(
+          _workType,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w600,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 16),
+            child: Center(
+              child: Text(
+                '$_step من $_totalSteps',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: BunyanColors.primary800,
+                  fontFeatures: BunyanTypography.tabularNums,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
+          LinearProgressIndicator(
+            value: _step / _totalSteps,
+            minHeight: 3,
+            backgroundColor: const Color(0xFFEAE6DF),
+            valueColor: const AlwaysStoppedAnimation<Color>(
+              BunyanColors.primary800,
+            ),
+          ),
           Expanded(
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
+                constraints: const BoxConstraints(maxWidth: 620),
                 child: SingleChildScrollView(
                   key: const ValueKey<String>('service_request_scroll'),
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // 1. بطاقة الوجهة الصريحة (توضّح بدقة لمن سيصل الطلب قبل الإرسال — الإصدار 03)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: _isDirectMode
-                              ? BunyanColors.primary50
-                              : BunyanColors.verifiedBg,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: _isDirectMode
-                                ? BunyanColors.primary100
-                                : BunyanColors.verifiedBorder,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  _isDirectMode
-                                      ? Icons.lock_outline_rounded
-                                      : Icons.campaign_outlined,
-                                  size: 19,
-                                  color: _isDirectMode
-                                      ? BunyanColors.primary900
-                                      : BunyanColors.verifiedInk,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _isDirectMode
-                                            ? 'الوجهة: يُرسل إلى «${directPro!.name}» وحده'
-                                            : 'الوجهة: المهنيون الموثّقون المناسبون',
-                                        style: TextStyle(
-                                          fontSize: 13.6,
-                                          fontWeight: FontWeight.w700,
-                                          color: _isDirectMode
-                                              ? BunyanColors.primary900
-                                              : BunyanColors.verifiedInk,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        _isDirectMode
-                                            ? 'لن يطّلع أي مهني آخر على هذا الطلب، ويمكنك نشره للمؤهلين لاحقاً بضغطة واحدة.'
-                                            : 'يطابق طلبك حالياً $qualifiedProsCount ${qualifiedProsCount == 1 ? 'مهنياً موثّقاً' : 'مهنيين موثّقين'} في تخصصك وموقع مشروعك.',
-                                        style: const TextStyle(
-                                          fontSize: 12.2,
-                                          height: 1.42,
-                                          color: BunyanColors.inkMuted,
-                                          fontFeatures:
-                                              BunyanTypography.tabularNums,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (directPro != null) ...[
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _VisibilitySegmentBtn(
-                                      label: 'لهذا المهني وحده',
-                                      selected: _isDirectMode,
-                                      onTap: () => setState(() {
-                                        _visibility =
-                                            ServiceRequestVisibility.direct;
-                                      }),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: _VisibilitySegmentBtn(
-                                      label: 'نشر للمهنيين الموثّقين',
-                                      selected: !_isDirectMode,
-                                      onTap: () => setState(() {
-                                        _visibility =
-                                            ServiceRequestVisibility.published;
-                                      }),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-
                       if (_errorBanner != null) ...[
-                        const SizedBox(height: 12),
                         Container(
+                          margin: const EdgeInsets.only(bottom: 14),
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: BunyanColors.dangerBg,
                             borderRadius: BorderRadius.circular(6),
-                            border:
-                                Border.all(color: BunyanColors.dangerBorder),
+                            border: Border.all(
+                              color: BunyanColors.dangerBorder,
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.error_outline_rounded,
-                                size: 18,
-                                color: BunyanColors.dangerInk,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _errorBanner!,
-                                  style: const TextStyle(
-                                    fontSize: 12.6,
-                                    color: BunyanColors.dangerInk,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            _errorBanner!,
+                            style: const TextStyle(
+                              fontSize: 12.6,
+                              fontWeight: FontWeight.w600,
+                              color: BunyanColors.dangerInk,
+                            ),
                           ),
                         ),
                       ],
-
-                      const SizedBox(height: 14),
-
-                      // 2. الخدمة المطلوبة (الفئة + نوع العمل)
-                      _SectionCard(
-                        title: 'نوع العمل المطلوب',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (!_isDirectMode) ...[
-                              DropdownButtonFormField<String>(
-                                key: const ValueKey<String>(
-                                  'request_category_dropdown',
-                                ),
-                                initialValue: _categoryId,
-                                decoration: const InputDecoration(
-                                  labelText: 'فئة المهني',
-                                ),
-                                items: _categories
-                                    .map(
-                                      (c) => DropdownMenuItem<String>(
-                                        value: c.id,
-                                        child: Text(c.title),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (val) {
-                                  if (val == null) return;
-                                  setState(() {
-                                    _categoryId = val;
-                                    final types =
-                                        _homeRepo.getWorkTypes(categoryId: val);
-                                    _workType =
-                                        types.isNotEmpty ? types.first : null;
-                                    _selectedQuickSpecs.clear();
-                                    _refreshSuggestedTitle();
-                                  });
-                                },
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            Wrap(
-                              spacing: 7,
-                              runSpacing: 7,
-                              children: _availableWorkTypes.map((srv) {
-                                final isSelected = _workType == srv;
-                                return ChoiceChip(
-                                  label: Text(srv),
-                                  selected: isSelected,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      _workType = srv;
-                                      _refreshSuggestedTitle();
-                                    });
-                                  },
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // 3. موقع المشروع وعنوان المشروع (مناسب للمغترب والمقيم)
-                      _SectionCard(
-                        title: 'أين يقع المشروع؟',
-                        subtitle:
-                            'حدد موقع العقار الذي سيُنفّذ فيه العمل (مناسب أيضاً إذا كنت تتابع مشروعك من خارج اليمن).',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            DropdownButtonFormField<String>(
-                              key: const ValueKey<String>(
-                                'request_gov_dropdown',
-                              ),
-                              initialValue: _governorateId,
-                              decoration: const InputDecoration(
-                                labelText: 'المحافظة المتاحة حاليًا',
-                              ),
-                              items: _governorates
-                                  .map(
-                                    (g) => DropdownMenuItem<String>(
-                                      value: g.id,
-                                      child: Text(g.name),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (val) {
-                                setState(() {
-                                  _governorateId = val;
-                                  _directorateId = null;
-                                  _refreshSuggestedTitle();
-                                });
-                              },
-                            ),
-                            if (gov != null) ...[
-                              const SizedBox(height: 10),
-                              DropdownButtonFormField<String?>(
-                                key: ValueKey<String>(
-                                  'request_dir_dropdown_${gov.id}',
-                                ),
-                                initialValue: _directorateId,
-                                decoration: const InputDecoration(
-                                  labelText: 'المديرية',
-                                ),
-                                items: [
-                                  DropdownMenuItem<String?>(
-                                    value: null,
-                                    child: Text('كامل ${gov.name}'),
-                                  ),
-                                  ...gov.directorates.map(
-                                    (d) => DropdownMenuItem<String?>(
-                                      value: d.id,
-                                      child: Text(d.name),
-                                    ),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  setState(() {
-                                    _directorateId = val;
-                                    _refreshSuggestedTitle();
-                                  });
-                                },
-                              ),
-                            ],
-                            if (_isDirectMode && !proCoversLocation) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: BunyanColors.warningBg,
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(
-                                    color: BunyanColors.warningBorder,
-                                  ),
-                                ),
-                                child: const Text(
-                                  'تنبيه: المنطقة المختارة خارج نطاق الخدمة المعلن لهذا المهني؛ يمكنك الإرسال له أو التبديل إلى «نشر للمهنيين الموثّقين».',
-                                  style: TextStyle(
-                                    fontSize: 12.0,
-                                    height: 1.4,
-                                    color: BunyanColors.warningInk,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 10),
-                            TextField(
-                              key: const ValueKey<String>(
-                                'request_neighborhood_input',
-                              ),
-                              controller: _neighborhoodController,
-                              decoration: const InputDecoration(
-                                labelText: 'الحي أو أقرب معلَم (اختياري)',
-                                hintText: 'مثال: حدة — قرب جولة المصباحي',
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            TextField(
-                              key: const ValueKey<String>(
-                                'request_project_title_input',
-                              ),
-                              controller: _projectTitleController,
-                              onChanged: (_) => _isCustomProjectTitle = true,
-                              decoration: const InputDecoration(
-                                labelText: 'اسم المشروع في «مشاريعي»',
-                                hintText: 'مثال: إشراف بناء فيلا شعوب',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // 4. مواصفات سريعة + وصف المطلوب + مرفق اختياري
-                      _SectionCard(
-                        title: 'تفاصيل الطلب والمرفقات',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text(
-                              'اختيارات سريعة (اختياري):',
-                              style: TextStyle(
-                                fontSize: 12.2,
-                                fontWeight: FontWeight.w600,
-                                color: BunyanColors.inkMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 7,
-                              runSpacing: 7,
-                              children: _quickSpecChoices.map((spec) {
-                                final active =
-                                    _selectedQuickSpecs.contains(spec);
-                                return FilterChip(
-                                  label: Text(spec),
-                                  selected: active,
-                                  onSelected: (checked) {
-                                    setState(() {
-                                      if (checked) {
-                                        _selectedQuickSpecs.add(spec);
-                                      } else {
-                                        _selectedQuickSpecs.remove(spec);
-                                      }
-                                    });
-                                  },
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              key: const ValueKey<String>(
-                                'request_description_input',
-                              ),
-                              controller: _descriptionController,
-                              maxLines: 4,
-                              onChanged: (_) {
-                                if (_errorBanner != null) {
-                                  setState(() => _errorBanner = null);
-                                }
-                              },
-                              decoration: const InputDecoration(
-                                labelText: 'صف ما تحتاجه',
-                                alignLabelWithHint: true,
-                                hintText:
-                                    'اكتب تفاصيل العمل، المساحة التقريبية، والوقت المتوقع للبدء...',
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
-                              key: const ValueKey<String>(
-                                'request_attach_file_btn',
-                              ),
-                              onPressed: _pickAttachmentDialog,
-                              icon: Icon(
-                                _attachmentName == null
-                                    ? Icons.attach_file_rounded
-                                    : Icons.description_outlined,
-                                size: 18,
-                              ),
-                              label: Text(
-                                _attachmentName ?? 'إرفاق مخطط أو صور (اختياري)',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      if (_step == 1) _buildStep1Location(gov),
+                      if (_step == 2) _buildStep2Execution(),
+                      if (_step == 3) _buildStep3PropertyAndSize(),
+                      if (_step == 4) _buildStep4TimelineAndDetails(),
+                      if (_step == 5) _buildStep5ContactAndReview(matchCount),
                     ],
                   ),
                 ),
@@ -762,48 +487,69 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
             ),
           ),
 
-          // شريط الإرسال الثابت في الأسفل
+          // شريط التنقل السفلي بين الخطوات (السابق | التالي / إرسال الطلب)
           Container(
             decoration: const BoxDecoration(
-              color: BunyanColors.cardBg,
+              color: Colors.white,
               border: Border(top: BorderSide(color: BunyanColors.border)),
             ),
             child: SafeArea(
               top: false,
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
+                  constraints: const BoxConstraints(maxWidth: 620),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        key: const ValueKey<String>('submit_service_request_btn'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: BunyanColors.primary800,
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size(double.infinity, 48),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            key: const ValueKey<String>('wizard_prev_btn'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            onPressed: _prevStep,
+                            child: Text(
+                              _step == 1 ? 'إلغاء' : 'السابق',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
-                        onPressed: _submitRequest,
-                        icon: Icon(
-                          _isDirectMode
-                              ? Icons.send_rounded
-                              : Icons.campaign_rounded,
-                          size: 18,
-                        ),
-                        label: Text(
-                          _isDirectMode
-                              ? 'أرسل الطلب إلى المهني'
-                              : 'انشر الطلب للمؤهلين',
-                          style: const TextStyle(
-                            fontSize: 14.2,
-                            fontWeight: FontWeight.w700,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton(
+                            key: _step == _totalSteps
+                                ? const ValueKey<String>(
+                                    'submit_service_request_btn',
+                                  )
+                                : const ValueKey<String>('wizard_next_btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: BunyanColors.primary800,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            onPressed: _step == _totalSteps
+                                ? _submitWizard
+                                : _nextStep,
+                            child: Text(
+                              _step == _totalSteps ? 'إرسال الطلب' : 'التالي',
+                              style: const TextStyle(
+                                fontSize: 14.2,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -814,10 +560,373 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
       ),
     );
   }
+
+  Widget _buildStep1Location(Governorate gov) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'أين يقع مشروعك؟',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'نستخدم موقع العقار لترشيح المختصين الذين يخدمون هذه المنطقة فعلياً.',
+          style: TextStyle(
+            fontSize: 13.4,
+            height: 1.45,
+            color: BunyanColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 20),
+        DropdownButtonFormField<String>(
+          key: const ValueKey<String>('request_gov_dropdown'),
+          initialValue: _governorateId,
+          decoration: const InputDecoration(
+            labelText: 'المحافظة (المناطق المتاحة حاليًا)',
+          ),
+          items: _governorates
+              .map(
+                (g) => DropdownMenuItem<String>(
+                  value: g.id,
+                  child: Text(g.name),
+                ),
+              )
+              .toList(),
+          onChanged: (val) {
+            if (val == null) return;
+            setState(() {
+              _governorateId = val;
+              _directorateId = null;
+            });
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String?>(
+          key: ValueKey<String>('request_dir_dropdown_${gov.id}'),
+          initialValue: _directorateId,
+          decoration: const InputDecoration(
+            labelText: 'المديرية (مهم لخوارزمية التوصية)',
+          ),
+          items: [
+            DropdownMenuItem<String?>(
+              value: null,
+              child: Text('كامل ${gov.name}'),
+            ),
+            ...gov.directorates.map(
+              (d) => DropdownMenuItem<String?>(
+                value: d.id,
+                child: Text(d.name),
+              ),
+            ),
+          ],
+          onChanged: (val) => setState(() => _directorateId = val),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey<String>('request_neighborhood_input'),
+          controller: _neighborhoodController,
+          decoration: const InputDecoration(
+            labelText: 'الحي أو أقرب معلَم (اختياري)',
+            hintText: 'مثال: حدة — قرب جولة المصباحي',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2Execution() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'طبيعة العمل المطلوب',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'اختر الأسلوب الأقرب لمشروعك حتى تتطابق عروض الأسعار مع توقعاتك.',
+          style: TextStyle(
+            fontSize: 13.4,
+            height: 1.45,
+            color: BunyanColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 18),
+        for (final opt in _executionChoices) ...[
+          _WizardRadioCard(
+            label: opt,
+            selected: _executionStyle == opt,
+            onTap: () => setState(() => _executionStyle = opt),
+          ),
+          const SizedBox(height: 8),
+        ],
+        const SizedBox(height: 16),
+        Text(
+          _categoryId == 'materials' ? 'توفر الكميات:' : 'توفر المخططات:',
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final planOpt in _planChoices) ...[
+          _WizardRadioCard(
+            label: planOpt,
+            selected: _plansStatus == planOpt,
+            onTap: () => setState(() => _plansStatus = planOpt),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildStep3PropertyAndSize() {
+    const propertyOptions = [
+      'بيت مستقل أو فيلا',
+      'شقة سكنية',
+      'عمارة سكنية أو تجارية',
+      'أرض فضاء جديدة',
+    ];
+    const scaleOptions = [
+      'صغير (أقل من 3 لبن أو غرفة/حمام)',
+      'متوسط (3 إلى 6 لبن أو دور واحد)',
+      'كبير (عدة أدوار أو أكثر من 6 لبن)',
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'نوع العقار وحجم العمل',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'تساعد هذه المعطيات خوارزمية التوصية على اختيار من لديه خبرة بحجم مشروعك.',
+          style: TextStyle(
+            fontSize: 13.4,
+            height: 1.45,
+            color: BunyanColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 18),
+        for (final propOpt in propertyOptions) ...[
+          _WizardRadioCard(
+            label: propOpt,
+            selected: _propertyType == propOpt,
+            onTap: () => setState(() => _propertyType = propOpt),
+          ),
+          const SizedBox(height: 8),
+        ],
+        const SizedBox(height: 14),
+        const Text(
+          'المساحة أو الحجم التقريبي:',
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final scaleOpt in scaleOptions) ...[
+          _WizardRadioCard(
+            label: scaleOpt,
+            selected: _projectScale == scaleOpt,
+            onTap: () => setState(() => _projectScale = scaleOpt),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildStep4TimelineAndDetails() {
+    const timelineOptions = [
+      'في أقرب وقت ممكن',
+      'خلال شهر من الآن',
+      'للتخطيط ومعرفة التكلفة أولًا',
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'متى تخطط للبدء؟',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 14),
+        for (final tOpt in timelineOptions) ...[
+          _WizardRadioCard(
+            label: tOpt,
+            selected: _timeline == tOpt,
+            onTap: () => setState(() => _timeline = tOpt),
+          ),
+          const SizedBox(height: 8),
+        ],
+        const SizedBox(height: 14),
+        TextField(
+          key: const ValueKey<String>('request_description_input'),
+          controller: _descriptionController,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'تفاصيل إضافية للمهنيين (اختياري)',
+            alignLabelWithHint: true,
+            hintText: 'اكتب أي ملاحظات خاصة أو اتركه لنلخّص اختياراتك تلقائياً...',
+          ),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          key: const ValueKey<String>('request_attach_file_btn'),
+          onPressed: _pickAttachmentDialog,
+          icon: Icon(
+            _attachmentName == null
+                ? Icons.attach_file_rounded
+                : Icons.description_outlined,
+            size: 18,
+          ),
+          label: Text(
+            _attachmentName ?? 'إرفاق مخطط أو صور للموقع (اختياري)',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep5ContactAndReview(int matchCount) {
+    final area = _selectedDirectorate?.name ?? _selectedGovernorate.name;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'أين نرسل عروض المهنيين؟',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: BunyanColors.primary50,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: BunyanColors.primary100),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.auto_awesome_rounded,
+                size: 18,
+                color: BunyanColors.primary800,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  matchCount > 0
+                      ? 'وجد محرك التوصية $matchCount من المختصين المناسبين في «$area» لاستلام طلبك وتقديم عروضهم.'
+                      : 'سيُتاح طلبك للمختصين في تخصصك ضمن نطاق «$area».',
+                  style: const TextStyle(
+                    fontSize: 12.6,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                    color: BunyanColors.primary900,
+                    fontFeatures: BunyanTypography.tabularNums,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        TextField(
+          key: const ValueKey<String>('wizard_name_input'),
+          controller: _nameController,
+          decoration: const InputDecoration(
+            labelText: 'الاسم الكامل',
+            hintText: 'مثال: سالم محمد',
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey<String>('wizard_email_input'),
+          controller: _emailController,
+          keyboardType: TextInputType.emailAddress,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.right,
+          decoration: const InputDecoration(
+            labelText: 'بريدك الإلكتروني',
+            hintText: 'name@example.com',
+          ),
+        ),
+        const SizedBox(height: 12),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            children: [
+              Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: BunyanColors.subtleBg,
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: const Color(0xFFD2CEC7)),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  _countryCode,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: BunyanTypography.tabularNums,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  key: const ValueKey<String>('wizard_phone_input'),
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9 ]')),
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'رقم الهاتف المحمول',
+                    hintText: '771 234 567',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class _VisibilitySegmentBtn extends StatelessWidget {
-  const _VisibilitySegmentBtn({
+class _WizardRadioCard extends StatelessWidget {
+  const _WizardRadioCard({
     required this.label,
     required this.selected,
     required this.onTap,
@@ -830,28 +939,44 @@ class _VisibilitySegmentBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? BunyanColors.primary900 : BunyanColors.cardBg,
+      color: selected ? BunyanColors.primary50 : Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(8),
         side: BorderSide(
-          color: selected ? BunyanColors.primary900 : BunyanColors.border,
+          color: selected ? BunyanColors.primary800 : BunyanColors.border,
+          width: selected ? 1.5 : 1.0,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.8,
-              fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : BunyanColors.inkPrimary,
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 20,
+                color: selected
+                    ? BunyanColors.primary800
+                    : const Color(0xFFA0A8B0),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.0,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? BunyanColors.primary900
+                        : BunyanColors.inkPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -859,48 +984,188 @@ class _VisibilitySegmentBtn extends StatelessWidget {
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.title,
-    required this.child,
-    this.subtitle,
+/// شاشة نتائج التوصية الفورية بعد إرسال الطلب: تعرض أفضل المهنيين المرشّحين بالترتيب وزر الذهاب إلى «مشاريعي».
+class _RecommendationResultsView extends StatelessWidget {
+  const _RecommendationResultsView({
+    required this.request,
+    required this.recommendedPros,
+    required this.onContactPro,
+    required this.onGoToMyProjects,
   });
 
-  final String title;
-  final String? subtitle;
-  final Widget child;
+  final ServiceRequest request;
+  final List<({DirectoryProProfile pro, int score, String reason})>
+      recommendedPros;
+  final ValueChanged<DirectoryProProfile> onContactPro;
+  final VoidCallback onGoToMyProjects;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 14.8,
-                fontWeight: FontWeight.w700,
-                color: BunyanColors.inkPrimary,
-              ),
+    return Scaffold(
+      backgroundColor: BunyanColors.scaffoldBg,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        title: const Text(
+          'ترشيحات بُنيان لطلبك',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: BunyanColors.verifiedBg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: BunyanColors.verifiedBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            color: BunyanColors.verifiedInk,
+                            size: 20,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'تم استلام طلبك وإرساله للمهنيين المناسبين',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: BunyanColors.verifiedInk,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '${request.workType} • ${request.locationLabel}',
+                        style: const TextStyle(
+                          fontSize: 12.6,
+                          color: BunyanColors.inkPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  recommendedPros.isNotEmpty
+                      ? 'المهنيون المرشّحون حسب الملاءمة (${recommendedPros.length})'
+                      : 'تم حفظ طلبك في مشاريعي وسيظهر للمهنيين المناسبين فور توفرهم.',
+                  style: const TextStyle(
+                    fontSize: 14.2,
+                    fontWeight: FontWeight.w700,
+                    color: BunyanColors.inkPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final rec in recommendedPros) ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor: BunyanColors.primary50,
+                            backgroundImage: rec.pro.portfolioAssets.isNotEmpty
+                                ? AssetImage(rec.pro.portfolioAssets.first)
+                                : null,
+                            child: rec.pro.portfolioAssets.isEmpty
+                                ? const Icon(
+                                    Icons.engineering_rounded,
+                                    color: BunyanColors.primary800,
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  rec.pro.name,
+                                  style: const TextStyle(
+                                    fontSize: 14.0,
+                                    fontWeight: FontWeight.w700,
+                                    color: BunyanColors.inkPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  rec.reason,
+                                  style: const TextStyle(
+                                    fontSize: 12.0,
+                                    color: BunyanColors.primary800,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (rec.pro.rating != null) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '★ ${rec.pro.rating!.toStringAsFixed(1)} (${rec.pro.reviewCount} تقييم) • ${rec.pro.completedProjectsCount} مشروعاً',
+                                    style: const TextStyle(
+                                      fontSize: 11.8,
+                                      color: BunyanColors.inkMuted,
+                                      fontFeatures:
+                                          BunyanTypography.tabularNums,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: () => onContactPro(rec.pro),
+                            child: const Text('راسل'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 3),
-              Text(
-                subtitle!,
-                style: const TextStyle(
-                  fontSize: 12.0,
-                  height: 1.4,
-                  color: BunyanColors.inkMuted,
+          ),
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            child: SafeArea(
+              top: false,
+              child: FilledButton(
+                key: const ValueKey<String>('go_to_my_projects_btn'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  backgroundColor: BunyanColors.primary800,
+                ),
+                onPressed: onGoToMyProjects,
+                child: const Text(
+                  'متابعة الطلب في مشاريعي',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
                 ),
               ),
-            ],
-            const SizedBox(height: 10),
-            child,
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }

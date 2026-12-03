@@ -222,7 +222,7 @@ class _RequestDetailsThreadScreenState
                             Text(
                               isDirect
                                   ? 'طلب مباشر'
-                                  : 'طلب منشور للمهنيين الموثّقين',
+                                  : 'طلب منشور للمهنيين المناسبين',
                               style: const TextStyle(
                                 fontSize: 12.2,
                                 color: BunyanColors.inkMuted,
@@ -326,7 +326,7 @@ class _RequestDetailsThreadScreenState
                                 behavior: SnackBarBehavior.floating,
                                 backgroundColor: BunyanColors.primary900,
                                 content: Text(
-                                  'تم نشر الطلب للمهنيين الموثّقين مع الحفاظ على السجل والمحادثة.',
+                                  'تم نشر الطلب للمهنيين المناسبين مع الحفاظ على السجل والمحادثة.',
                                   style: TextStyle(color: Colors.white),
                                 ),
                               ),
@@ -334,7 +334,7 @@ class _RequestDetailsThreadScreenState
                         },
                         icon: const Icon(Icons.campaign_outlined, size: 17),
                         label: const Text(
-                          'نشر الطلب للمهنيين الموثّقين أيضاً',
+                          'نشر الطلب للمهنيين المناسبين أيضاً',
                           style: TextStyle(fontSize: 12.6),
                         ),
                       ),
