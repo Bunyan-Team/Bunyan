@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_spacing.dart';
@@ -199,6 +200,7 @@ class _HouzzSearchBarHeader extends StatelessWidget {
                     color: const Color(0xFFF3F2EE),
                     borderRadius: BorderRadius.circular(4),
                     child: InkWell(
+                      key: const ValueKey<String>('home_search_bar_tap'),
                       borderRadius: BorderRadius.circular(4),
                       onTap: onSearchTap,
                       child: ConstrainedBox(
@@ -218,7 +220,7 @@ class _HouzzSearchBarHeader extends StatelessWidget {
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'ابحث عن مهني أو مكتب',
+                                  'ابحث: مهندس، مقاول، سباك، مليّس، موقّص، رنّاق...',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -578,8 +580,9 @@ class _WorkTypePickerSheetState extends State<_WorkTypePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = widget.workTypes
-        .where((s) => _query.trim().isEmpty || s.contains(_query.trim()))
+    final allowedSet = widget.workTypes.toSet();
+    final filteredEntries = YemeniTradesTaxonomy.filterWorkTypeEntries(_query)
+        .where((e) => allowedSet.contains(e.title))
         .toList();
 
     return DraggableScrollableSheet(
@@ -614,7 +617,7 @@ class _WorkTypePickerSheetState extends State<_WorkTypePickerSheet> {
                 onChanged: (value) => setState(() => _query = value),
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search_rounded, size: 19),
-                  hintText: 'ما نوع العمل الذي تحتاجه؟',
+                  hintText: 'اكتب المهنة أو العمل (سباك، خرائط، عظم، رنج، نيس...)',
                 ),
               ),
             ),
@@ -622,26 +625,39 @@ class _WorkTypePickerSheetState extends State<_WorkTypePickerSheet> {
             Expanded(
               child: ListView.separated(
                 controller: scrollController,
-                itemCount: filtered.length,
+                itemCount: filteredEntries.length,
                 separatorBuilder: (_, _) => const Divider(indent: 16),
                 itemBuilder: (context, index) {
-                  final workType = filtered[index];
+                  final entry = filteredEntries[index];
+                  final workType = entry.title;
                   final isSelected = workType == widget.initialSelection;
                   return ListTile(
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 18,
-                      vertical: 2,
+                      vertical: 4,
                     ),
                     title: Text(
                       workType,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w400,
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
                         color: isSelected
                             ? BunyanColors.primary800
                             : BunyanColors.inkPrimary,
+                      ),
+                    ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        entry.colloquialHint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.8,
+                          color: BunyanColors.inkMuted,
+                        ),
                       ),
                     ),
                     trailing: isSelected

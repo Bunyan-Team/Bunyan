@@ -1,73 +1,19 @@
 import '../../domain/models/pro_summary.dart';
 import '../../domain/models/service_category.dart';
+import 'yemeni_trades_taxonomy.dart';
 
-/// مستودع بيانات الرئيسية والدليل — مطابق لمرجع تصميم وتنفيذ واجهات بُنيان MVP (2026-11-27).
+/// مستودع بيانات الرئيسية والدليل — مرتبط بقاموس المهن والأعمال اليمنية المعتمد.
 class HomeRepository {
   const HomeRepository();
 
   /// أنواع العمل السريعة المرتبطة بالفئات الأربع المعتمدة.
   List<String> getWorkTypes({String? categoryId}) {
-    final map = <String, List<String>>{
-      'engineering': const [
-        'تصميم مخططات معمارية وإنشائية',
-        'إشراف هندسي ميداني على التنفيذ',
-        'فحص وتقييم هندسي لمبنى قائم',
-        'حصر كميات ومواصفات فنية',
-      ],
-      'contracting': const [
-        'بناء عظم أو تسليم مفتاح',
-        'ترميم وتوسعة مبنى سكني',
-        'إصلاح تسربات الأسطح والعزل المائي',
-        'تشطيبات متكاملة للواجهات والداخل',
-      ],
-      'craftsmen': const [
-        'تأسيس وصيانة الكهرباء المنزلية',
-        'أعمال السباكة والتمديدات الصحية',
-        'اللياسة والبلاط والسيراميك',
-        'الدهانات والديكورات الجبسية والنجارة',
-      ],
-      'materials': const [
-        'توريد حديد تسليح وإسمنت وخرسانة',
-        'توريد أحجار بناء وبلك وياجور',
-        'توريد مواد سباكة وكهرباء وإنارة',
-        'توريد بلاط ورخام وأخشاب بناء',
-      ],
-    };
-
-    if (categoryId != null && map.containsKey(categoryId)) {
-      return map[categoryId]!;
-    }
-    return map.values.expand((items) => items).toList();
+    return YemeniTradesTaxonomy.getWorkTypes(categoryId: categoryId);
   }
 
   /// فئات البناء الأربع المعتمدة رسمياً كنقاط دخول إلى الخدمات في الشاشة الرئيسية.
   List<ServiceCategory> getCategories() {
-    return const [
-      ServiceCategory(
-        id: 'engineering',
-        title: 'هندسة ومكاتب هندسية',
-        imageAsset: 'assets/images/cat_engineering.jpg',
-        proCount: 42,
-      ),
-      ServiceCategory(
-        id: 'contracting',
-        title: 'مقاولات وشركات',
-        imageAsset: 'assets/images/cat_contracting.jpg',
-        proCount: 65,
-      ),
-      ServiceCategory(
-        id: 'craftsmen',
-        title: 'حرفيون',
-        imageAsset: 'assets/images/cat_craftsmen.jpg',
-        proCount: 83,
-      ),
-      ServiceCategory(
-        id: 'materials',
-        title: 'توريد مواد',
-        imageAsset: 'assets/images/cat_materials.jpg',
-        proCount: 37,
-      ),
-    ];
+    return YemeniTradesTaxonomy.getCategories();
   }
 
   List<ProSummary> getTopVerifiedPros() {
@@ -75,7 +21,7 @@ class HomeRepository {
       ProSummary(
         id: 'pro_1',
         name: 'مكتب معمار اليمن للاستشارات الهندسية',
-        specialty: 'هندسة ومكاتب هندسية',
+        specialty: 'مهندسون ومكاتب هندسية',
         location: 'يخدم صنعاء، ذمار، عمران',
         rating: 4.9,
         reviewCount: 38,
@@ -83,14 +29,14 @@ class HomeRepository {
         isVerified: true,
         merits: [
           'يخدم صنعاء',
-          'تصميم مخططات معمارية وإنشائية',
+          'تصميم خرائط ومخططات معمارية وإنشائية',
           '11 سنة خبرة',
         ],
       ),
       ProSummary(
         id: 'pro_2',
         name: 'شركة الرواسي للمقاولات والإنشاءات',
-        specialty: 'مقاولات وشركات',
+        specialty: 'مقاولون وشركات بناء',
         location: 'يخدم صنعاء وضواحيها',
         rating: 4.8,
         reviewCount: 51,
@@ -98,7 +44,7 @@ class HomeRepository {
         isVerified: true,
         merits: [
           'يخدم صنعاء',
-          'إصلاح تسربات الأسطح والعزل المائي',
+          'عزل أسطح وخزانات وإصلاح تسربات المياه',
           '14 سنة خبرة',
         ],
       ),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../data/repositories/home_repository.dart';
 import '../../../../data/repositories/yemen_locations_repository.dart';
+import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/pro_profile_draft.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/yemen_location.dart';
@@ -1064,13 +1065,10 @@ class _ProCategoryPickerScreenState extends State<_ProCategoryPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = _query.trim();
-    final filtered = widget.categories.where((cat) {
-      if (trimmed.isEmpty) return true;
-      if (cat.title.contains(trimmed)) return true;
-      final services = widget.homeRepository.getWorkTypes(categoryId: cat.id);
-      return services.any((s) => s.contains(trimmed));
-    }).toList();
+    final filtered = YemeniTradesTaxonomy.filterCategories(
+      _query,
+      widget.categories,
+    );
 
     return Scaffold(
       backgroundColor: BunyanColors.cardBg,
@@ -1108,7 +1106,8 @@ class _ProCategoryPickerScreenState extends State<_ProCategoryPickerScreen> {
                       filled: true,
                       fillColor: const Color(0xFFF3F2EE),
                       prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                      hintText: 'ابحث عن التخصص أو نوع الخدمة...',
+                      hintText:
+                          'ابحث بمهنتك: مقاول، مهندس، سباك، موقّص، رنّاق، مورد...',
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(4),
                         borderSide: BorderSide.none,
@@ -1160,8 +1159,10 @@ class _ProCategoryPickerScreenState extends State<_ProCategoryPickerScreen> {
                           ),
                         ),
                         subtitle: Text(
-                          sampleServices,
-                          maxLines: 1,
+                          cat.subtitle.isNotEmpty
+                              ? cat.subtitle
+                              : sampleServices,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12.2,

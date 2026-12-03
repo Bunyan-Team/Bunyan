@@ -5,11 +5,13 @@ class ServiceCategory {
     required this.title,
     required this.imageAsset,
     required this.proCount,
+    this.subtitle = '',
   });
 
   final String id;
   final String title;
   final String imageAsset;
   final int proCount;
+  final String subtitle;
 }
 

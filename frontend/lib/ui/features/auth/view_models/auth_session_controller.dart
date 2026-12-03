@@ -227,11 +227,11 @@ class AuthSessionController extends ChangeNotifier {
       proDraft: ProProfileDraft(
         businessName: 'مكتب معمار اليمن للاستشارات الهندسية',
         categoryId: 'engineering',
-        categoryTitle: 'هندسة ومكاتب هندسية',
+        categoryTitle: 'مهندسون ومكاتب هندسية',
         selectedServices: {
-          'تصميم مخططات معمارية وإنشائية',
-          'إشراف هندسي ميداني على التنفيذ',
-          'حصر كميات ومواصفات فنية',
+          'تصميم خرائط ومخططات معمارية وإنشائية',
+          'إشراف هندسي ومتابعة البناء في الموقع',
+          'حصر كميات وحساب تكلفة البناء',
         },
         businessPhone: '771122334',
         coverages: {

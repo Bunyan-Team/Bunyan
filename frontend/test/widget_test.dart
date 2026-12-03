@@ -49,10 +49,10 @@ void main() {
 
       // التحقق من ظهور الفئات الأربع كاملة فوق الشريط السفلي على 360×640
       for (final category in const [
-        'هندسة ومكاتب هندسية',
-        'مقاولات وشركات',
-        'حرفيون',
-        'توريد مواد',
+        'مهندسون ومكاتب هندسية',
+        'مقاولون وشركات بناء',
+        'معلمون وحرفيون',
+        'مواد البناء والتوريد',
       ]) {
         final finder = find.text(category);
         expect(finder, findsOneWidget);
@@ -298,11 +298,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('فئات البناء المعتمدة'), findsOneWidget);
-      await tester.tap(find.text('مقاولات وشركات'));
+      await tester.tap(find.text('مقاولون وشركات بناء'));
       await tester.pumpAndSettle();
 
       // اختيار خدمة تفصيلية تابعة للفئة المختارة
-      await tester.tap(find.text('إصلاح تسربات الأسطح والعزل المائي'));
+      await tester.tap(find.text('عزل أسطح وخزانات وإصلاح تسربات المياه'));
       await tester.pumpAndSettle();
 
       // إدخال رقم جوال العمل اليمني
@@ -375,8 +375,8 @@ void main() {
       await tester.pumpWidget(BunyanApp(sessionController: session));
       await tester.pumpAndSettle();
 
-      // 1. الدخول كزائر من فئة «مقاولات وشركات» يفتح الدليل مع تطبيق الفئة تلقائياً بدون اشتراط حساب
-      await tester.tap(find.text('مقاولات وشركات'));
+      // 1. الدخول كزائر من فئة «مقاولون وشركات بناء» يفتح الدليل مع تطبيق الفئة تلقائياً بدون اشتراط حساب
+      await tester.tap(find.text('مقاولون وشركات بناء'));
       await tester.pumpAndSettle();
 
       expect(find.text('كل الفلاتر'), findsOneWidget);
@@ -391,11 +391,11 @@ void main() {
       expect(find.text('ترخيص موثّق'), findsWidgets);
       expect(find.textContaining('على بُنيان'), findsWidgets);
       expect(
-        find.bySemanticsLabel('أزل فلتر مقاولات وشركات'),
+        find.bySemanticsLabel('أزل فلتر مقاولون وشركات بناء'),
         findsOneWidget,
       );
 
-      // 2. تطبيق مثال القبول الرسمي (الصفحة 9): «أمانة العاصمة، السبعين، مقاولات، إصلاح تسربات الأسطح»
+      // 2. تطبيق مثال القبول الرسمي (الصفحة 9): «أمانة العاصمة، السبعين، مقاولون، عزل أسطح»
       await tester.tap(find.byKey(const ValueKey<String>('filter_btn_location')));
       await tester.pumpAndSettle();
       expect(find.text('أين يقع المشروع؟'), findsOneWidget);
@@ -417,7 +417,7 @@ void main() {
       await tester.tap(
         find.byKey(
           const ValueKey<String>(
-            'work_opt_إصلاح تسربات الأسطح والعزل المائي',
+            'work_opt_عزل أسطح وخزانات وإصلاح تسربات المياه',
           ),
         ),
       );
@@ -443,7 +443,7 @@ void main() {
         scrollable: verticalListScrollable,
       );
       expect(find.text('شركة الرواسي للمقاولات والإنشاءات'), findsOneWidget);
-      expect(find.text('مؤسسة البنيان المتين للمقاولات'), findsNothing);
+      expect(find.text('مؤسسة البنيان المتين للمقاولات والحفريات'), findsNothing);
 
       // 3. فتح ملف مهني ثم الرجوع يحفظ الفلاتر الأربعة كما هي
       final alrawasiTitle = find.text('شركة الرواسي للمقاولات والإنشاءات');
@@ -457,14 +457,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('أزل فلتر السبعين'), findsOneWidget);
       expect(
-        find.bySemanticsLabel('أزل فلتر إصلاح تسربات الأسطح والعزل المائي'),
+        find.bySemanticsLabel('أزل فلتر عزل أسطح وخزانات وإصلاح تسربات المياه'),
         findsOneWidget,
       );
 
       // 4. عند حذف شريحة «نوع العمل» يبقى الموقع والفئة مطبّقين
       final workChipRemove = find.byKey(
         const ValueKey<String>(
-          'remove_chip_work_إصلاح تسربات الأسطح والعزل المائي',
+          'remove_chip_work_عزل أسطح وخزانات وإصلاح تسربات المياه',
         ),
       );
       await tester.ensureVisible(workChipRemove);
@@ -472,7 +472,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('أزل فلتر أمانة العاصمة'), findsOneWidget);
       expect(find.bySemanticsLabel('أزل فلتر السبعين'), findsOneWidget);
-      expect(find.bySemanticsLabel('أزل فلتر مقاولات وشركات'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('أزل فلتر مقاولون وشركات بناء'),
+        findsOneWidget,
+      );
 
       // 5. اختبار الحالة الفارغة في مديرية ضيقة (حرفيون + بني الحارث) وزر التوسيع الذكي «ابحث في كل أمانة العاصمة»
       await tester.tap(find.byKey(const ValueKey<String>('filter_btn_category')));
@@ -503,7 +506,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('expand_to_gov_btn')));
       await tester.pumpAndSettle();
       expect(
-        find.text('فريق الخبير للتمديدات الصحية والكهربائية'),
+        find.text('فريق الخبير للسباكة والكهرباء والطاقة الشمسية'),
         findsOneWidget,
       );
     },
@@ -523,8 +526,8 @@ void main() {
       await tester.pumpWidget(BunyanApp(sessionController: session));
       await tester.pumpAndSettle();
 
-      // 1. زائر يفتح الدليل من «مقاولات وشركات» ثم يفتح ملف «شركة الرواسي للمقاولات والإنشاءات»
-      await tester.tap(find.text('مقاولات وشركات'));
+      // 1. زائر يفتح الدليل من «مقاولون وشركات بناء» ثم يفتح ملف «شركة الرواسي للمقاولات والإنشاءات»
+      await tester.tap(find.text('مقاولون وشركات بناء'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('شركة الرواسي للمقاولات والإنشاءات'));
       await tester.pumpAndSettle();
@@ -584,7 +587,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.bySemanticsLabel('أزل فلتر مقاولات وشركات'),
+        find.bySemanticsLabel('أزل فلتر مقاولون وشركات بناء'),
         findsOneWidget,
       );
     },
@@ -650,7 +653,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2. يبحث بـ «اشراف» (بدون همزة) ويختار مديرية «شعوب»
-      await tester.tap(find.text('ابحث عن مهني أو مكتب'));
+      await tester.tap(find.byKey(const ValueKey<String>('home_search_bar_tap')));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, 'اشراف');
@@ -772,6 +775,42 @@ void main() {
         find.textContaining('يسعدنا إرسال عرض الإشراف'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Screen 06 Yemeni Colloquial & Regional Trades Search finds exact specialists (موقص، رناق، قصارة، بردين، تمساح، طيرمانة، السباك)',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('home_search_bar_tap')));
+      await tester.pumpAndSettle();
+
+      final searchInput =
+          find.byKey(const ValueKey<String>('directory_search_input'));
+
+      Future<void> verifyQuery(String query, String expectedProName) async {
+        await tester.enterText(searchInput, query);
+        await tester.pumpAndSettle();
+        expect(find.text(expectedProName), findsOneWidget);
+      }
+
+      await verifyQuery('موقص', 'المعلّم يحيى الحيمي لتوقيص وبناء الحجر اليمني');
+      await verifyQuery('رناق', 'ورشة الفن الصنعاني للرنج والجبس والقمريات');
+      await verifyQuery('قصاره', 'المعلّم عبدالكريم الإبي للتلييس والقصارة والبلاط');
+      await verifyQuery('بردين', 'مؤسسة الجبل لتوريد النيس والكري والبلك ومواد التشطيب');
+      await verifyQuery('تمساح', 'مكتب الدقة للمساحة وتمساح الأراضي والفحص');
+      await verifyQuery('طيرمانه', 'مؤسسة الصرح الحديث للعزل والترميم');
+      await verifyQuery('السباك', 'فريق الخبير للسباكة والكهرباء والطاقة الشمسية');
     },
   );
 }

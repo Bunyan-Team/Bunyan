@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/yemen_location.dart';
@@ -304,7 +305,7 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
                                         filled: true,
                                         fillColor: const Color(0xFFF3F2EE),
                                         hintText:
-                                            'ابحث باسم المهني أو نوع الخدمة...',
+                                            'ابحث بالمهنة أو العمل: سباك، موقّص، رنّاق، عظم، خرائط...',
                                         hintStyle: const TextStyle(
                                           fontSize: 12.8,
                                           color: BunyanColors.inkMuted,
@@ -1268,6 +1269,7 @@ class _CategoryFilterSheetState extends State<_CategoryFilterSheet> {
                   _RadioOptionRow(
                     rowKey: ValueKey<String>('cat_opt_${cat.id}'),
                     title: cat.title,
+                    subtitle: cat.subtitle.isNotEmpty ? cat.subtitle : null,
                     selected: _catId == cat.id,
                     onTap: () => setState(() => _catId = cat.id),
                   ),
@@ -1314,9 +1316,9 @@ class _WorkTypeFilterSheetState extends State<_WorkTypeFilterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = _query.trim();
-    final filtered = widget.workTypes
-        .where((w) => trimmed.isEmpty || w.contains(trimmed))
+    final allowedSet = widget.workTypes.toSet();
+    final filteredEntries = YemeniTradesTaxonomy.filterWorkTypeEntries(_query)
+        .where((e) => allowedSet.contains(e.title))
         .toList();
     final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.84;
 
@@ -1352,7 +1354,8 @@ class _WorkTypeFilterSheetState extends State<_WorkTypeFilterSheet> {
                 filled: true,
                 fillColor: const Color(0xFFF3F2EE),
                 prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                hintText: 'ابحث في أنواع العمل...',
+                hintText:
+                    'ابحث بالعامية أو الفصحى: سباك، قصارة، رنج، لبنة، بردين...',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(4),
                   borderSide: BorderSide.none,
@@ -1375,13 +1378,14 @@ class _WorkTypeFilterSheetState extends State<_WorkTypeFilterSheet> {
                   selected: _selected == null,
                   onTap: () => setState(() => _selected = null),
                 ),
-                for (final w in filtered) ...[
+                for (final entry in filteredEntries) ...[
                   const Divider(indent: 16),
                   _RadioOptionRow(
-                    rowKey: ValueKey<String>('work_opt_$w'),
-                    title: w,
-                    selected: _selected == w,
-                    onTap: () => setState(() => _selected = w),
+                    rowKey: ValueKey<String>('work_opt_${entry.title}'),
+                    title: entry.title,
+                    subtitle: entry.colloquialHint,
+                    selected: _selected == entry.title,
+                    onTap: () => setState(() => _selected = entry.title),
                   ),
                 ],
               ],
@@ -1874,12 +1878,14 @@ class _RadioOptionRow extends StatelessWidget {
   const _RadioOptionRow({
     required this.rowKey,
     required this.title,
+    this.subtitle,
     required this.selected,
     required this.onTap,
   });
 
   final Key rowKey;
   final String title;
+  final String? subtitle;
   final bool selected;
   final VoidCallback onTap;
 
@@ -1887,15 +1893,30 @@ class _RadioOptionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       key: rowKey,
-      contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 2, 18, 2),
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(18, 3, 18, 3),
       title: Text(
         title,
         style: TextStyle(
           fontSize: 14.0,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
           color: selected ? BunyanColors.primary800 : BunyanColors.inkPrimary,
         ),
       ),
+      subtitle: subtitle != null
+          ? Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                subtitle!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.8,
+                  height: 1.35,
+                  color: BunyanColors.inkMuted,
+                ),
+              ),
+            )
+          : null,
       trailing: Icon(
         selected
             ? Icons.radio_button_checked_rounded
