@@ -145,6 +145,16 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
 
     final chips = <_AppliedChipSpec>[];
 
+    if (f.searchQuery.trim().isNotEmpty) {
+      final q = f.searchQuery.trim();
+      chips.add(
+        _AppliedChipSpec(
+          id: 'search_query',
+          label: 'بحث: $q',
+          onRemove: () => widget.viewModel.setSearchQuery(''),
+        ),
+      );
+    }
     if (gov != null) {
       chips.add(
         _AppliedChipSpec(

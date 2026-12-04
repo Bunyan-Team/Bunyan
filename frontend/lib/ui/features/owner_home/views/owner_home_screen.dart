@@ -89,9 +89,6 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
                           );
                         }
                       },
-                      onNotificationsTap: () => _showStepFeedback(
-                        'فتح التنبيهات',
-                      ),
                     ),
                     Expanded(
                       child: Align(
@@ -142,17 +139,15 @@ class _OwnerHomeScreenState extends State<OwnerHomeScreen> {
 }
 
 /// شريط البحث العلوي الرشيق على طراز Houzz (H01 / P01):
-/// خلفية بيضاء صافية، حقل بحث مستطيل ناعم الحواف (4px) بدون عناصر مشتتة.
+/// خلفية بيضاء صافية، حقل بحث مستطيل ناعم الحواف (4px) بدون عناصر مشتتة أو أزرار وهمية.
 class _HouzzSearchBarHeader extends StatelessWidget {
   const _HouzzSearchBarHeader({
     required this.isWide,
     required this.onSearchTap,
-    required this.onNotificationsTap,
   });
 
   final bool isWide;
   final VoidCallback onSearchTap;
-  final VoidCallback onNotificationsTap;
 
   @override
   Widget build(BuildContext context) {
@@ -165,73 +160,48 @@ class _HouzzSearchBarHeader extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 880),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  label: 'ابحث عن مهني في الدليل',
-                  child: Material(
-                    color: const Color(0xFFF3F2EE),
-                    borderRadius: BorderRadius.circular(4),
-                    child: InkWell(
-                      key: const ValueKey<String>('home_search_bar_tap'),
-                      borderRadius: BorderRadius.circular(4),
-                      onTap: onSearchTap,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 36),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 6,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.search_rounded,
-                                size: 18,
-                                color: BunyanColors.inkMuted,
-                              ),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'ابحث في بُنيان',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13.4,
-                                    color: BunyanColors.inkMuted,
-                                  ),
-                                ),
-                              ),
-                            ],
+          child: Semantics(
+            button: true,
+            label: 'ابحث عن مهني في الدليل',
+            child: Material(
+              color: const Color(0xFFF3F2EE),
+              borderRadius: BorderRadius.circular(4),
+              child: InkWell(
+                key: const ValueKey<String>('home_search_bar_tap'),
+                borderRadius: BorderRadius.circular(4),
+                onTap: onSearchTap,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.search_rounded,
+                          size: 18,
+                          color: BunyanColors.inkMuted,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'ابحث في بُنيان',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.4,
+                              color: BunyanColors.inkMuted,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
-              SizedBox(
-                width: 34,
-                height: 36,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: onNotificationsTap,
-                  tooltip: 'التنبيهات',
-                  icon: Badge(
-                    backgroundColor: BunyanColors.accent500,
-                    smallSize: 7,
-                    child: const Icon(
-                      Icons.notifications_none_rounded,
-                      color: BunyanColors.inkPrimary,
-                      size: 21,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

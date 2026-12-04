@@ -225,7 +225,7 @@ class ProDirectoryViewModel extends ChangeNotifier {
 
   void resetAllFilters() {
     _filterAdjustmentBanner = null;
-    _filter = DirectoryFilterState(searchQuery: _filter.searchQuery);
+    _filter = const DirectoryFilterState();
     notifyListeners();
   }
 

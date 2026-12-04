@@ -22,6 +22,7 @@ class ContactProScreen extends StatefulWidget {
     this.initialWorkType,
     this.initialGovernorateId,
     this.initialDirectorateId,
+    this.initialMessage,
     this.onMessageSent,
     super.key,
   });
@@ -32,6 +33,7 @@ class ContactProScreen extends StatefulWidget {
   final String? initialWorkType;
   final String? initialGovernorateId;
   final String? initialDirectorateId;
+  final String? initialMessage;
   final ValueChanged<ServiceRequest>? onMessageSent;
 
   @override
@@ -81,7 +83,9 @@ class _ContactProScreenState extends State<ContactProScreen> {
     _phoneController = TextEditingController(
       text: widget.session.userPhone,
     );
-    _messageController = TextEditingController();
+    _messageController = TextEditingController(
+      text: widget.initialMessage ?? '',
+    );
 
     _governorateId = widget.initialGovernorateId;
     _directorateId = widget.initialDirectorateId;
@@ -499,32 +503,42 @@ class _ContactProScreenState extends State<ContactProScreen> {
                               ),
                             ),
                             const SizedBox(height: 5),
-                            Row(
-                              children: [
-                                for (int i = 0; i < 5; i++)
-                                  const Icon(
-                                    Icons.star_rounded,
-                                    size: 16.5,
-                                    color: BunyanColors.starGold,
-                                  ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    pro.reviewCount > 0
-                                        ? '${pro.reviewCount} تقييم ومراجعة'
-                                        : pro.categoryTitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12.8,
-                                      color: BunyanColors.inkPrimary,
-                                      fontFeatures:
-                                          BunyanTypography.tabularNums,
+                            if (pro.hasReviews)
+                              Row(
+                                children: [
+                                  for (int i = 0; i < 5; i++)
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      size: 16.5,
+                                      color: BunyanColors.starGold,
+                                    ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      '${pro.reviewCount} تقييم ومراجعة',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.8,
+                                        color: BunyanColors.inkPrimary,
+                                        fontFeatures:
+                                            BunyanTypography.tabularNums,
+                                      ),
                                     ),
                                   ),
+                                ],
+                              )
+                            else
+                              Text(
+                                'انضم حديثاً • ${pro.categoryTitle}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.6,
+                                  fontWeight: FontWeight.w500,
+                                  color: BunyanColors.inkMuted,
                                 ),
-                              ],
-                            ),
+                              ),
                           ],
                         ),
                       ),

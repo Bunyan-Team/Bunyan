@@ -160,7 +160,10 @@ class _BunyanAppState extends State<BunyanApp> {
           onProSelectedForDirectory: (pro) {
             Navigator.of(searchCtx).pop();
             if (!mounted) return;
-            _directoryViewModel.enterDirectoryWithSearch(query: pro.name);
+            _directoryViewModel.enterDirectoryWithSearch(
+              query: pro.name,
+              categoryId: pro.categoryId,
+            );
             setState(() => _isShowingDirectoryInExplore = true);
           },
         ),
@@ -168,7 +171,7 @@ class _BunyanAppState extends State<BunyanApp> {
     );
   }
 
-  /// فتح شاشة اختيار الفئة والخدمة أولاً عند بدء طلب خدمة دون نوع عمل محدد، ثم الانتقال للخطوات الـ 5.
+  /// فتح شاشة اختيار الفئة والخدمة أولاً عند بدء طلب خدمة دون فئة أو نوع عمل محدد، ثم الانتقال للمعالج المتسلسل.
   void _openServiceSelectionScreen({
     String? initialCategoryId,
     String? initialGovernorateId,
@@ -179,6 +182,13 @@ class _BunyanAppState extends State<BunyanApp> {
         fullscreenDialog: true,
         builder: (selectCtx) => ServiceSelectionScreen(
           initialCategoryId: initialCategoryId,
+          onCategorySelected: (catId) {
+            _openServiceRequestScreen(
+              categoryId: catId,
+              governorateId: initialGovernorateId,
+              directorateId: initialDirectorateId,
+            );
+          },
           onServiceSelected: (catId, workType) {
             _openServiceRequestScreen(
               categoryId: catId,
@@ -192,7 +202,8 @@ class _BunyanAppState extends State<BunyanApp> {
     );
   }
 
-  /// فتح الشاشة (08): معالج الخطوات المتسلسل (1 من 5 ← 5 من 5) ثم عرض الترشيحات والانتقال إلى «مشاريعي».
+  /// فتح الشاشة (08): معالج الخطوات المتسلسل (1 من 5 ← 5 من 5، أو يبدأ بسؤال الخدمة عند الدخول بفئة فقط)
+  /// ثم عرض الترشيحات والانتقال إلى «مشاريعي».
   void _openServiceRequestScreen({
     DirectoryProProfile? directPro,
     String? categoryId,
@@ -211,7 +222,13 @@ class _BunyanAppState extends State<BunyanApp> {
           initialWorkType: workType,
           initialGovernorateId: governorateId,
           initialDirectorateId: directorateId,
-          onContactRecommendedPro: (pro) => _handleContactPro(pro),
+          onContactRecommendedPro: (pro, req) => _handleContactPro(
+            pro,
+            overrideWorkType: req.workType,
+            overrideGovernorateId: req.governorateId,
+            overrideDirectorateId: req.directorateId,
+            initialMessage: req.description,
+          ),
           onRequestSubmitted: (created) {
             Navigator.of(requestCtx).popUntil((route) => route.isFirst);
             if (!mounted) return;
@@ -371,13 +388,18 @@ class _BunyanAppState extends State<BunyanApp> {
   }
 
   /// زر «راسل المهني» يفتح شاشة المراسلة المباشرة (Contact Pro) مباشرةً
-  /// مع تعبئة البريد ورقم الهاتف تلقائياً متى كان المستخدم مسجّلاً.
+  /// مع تعبئة البريد ورقم الهاتف تلقائياً متى كان المستخدم مسجّلاً، وتوريث سياق الطلب عند وجوده.
   void _handleContactPro(
     DirectoryProProfile pro, {
     bool returnToProProfile = false,
+    String? overrideWorkType,
+    String? overrideGovernorateId,
+    String? overrideDirectorateId,
+    String? initialMessage,
   }) {
     final activeFilter = _directoryViewModel.filter;
-    final workType = activeFilter.workType ??
+    final workType = overrideWorkType ??
+        activeFilter.workType ??
         (pro.servicesProvided.isNotEmpty ? pro.servicesProvided.first : null);
 
     _navigatorKey.currentState?.push(
@@ -388,8 +410,11 @@ class _BunyanAppState extends State<BunyanApp> {
           session: _session,
           requestsRepository: _requestsRepo,
           initialWorkType: workType,
-          initialGovernorateId: activeFilter.governorateId,
-          initialDirectorateId: activeFilter.directorateId,
+          initialGovernorateId:
+              overrideGovernorateId ?? activeFilter.governorateId,
+          initialDirectorateId:
+              overrideDirectorateId ?? activeFilter.directorateId,
+          initialMessage: initialMessage,
           onMessageSent: (_) {
             Navigator.of(contactCtx).pop();
             if (!mounted) return;
@@ -408,7 +433,9 @@ class _BunyanAppState extends State<BunyanApp> {
     String? governorateId,
     String? directorateId,
   }) {
-    if (workType == null || workType.trim().isEmpty) {
+    final hasWork = workType != null && workType.trim().isNotEmpty;
+    final hasCategory = categoryId != null && categoryId.trim().isNotEmpty;
+    if (!hasWork && !hasCategory) {
       _openServiceSelectionScreen(
         initialCategoryId: categoryId,
         initialGovernorateId: governorateId,
@@ -419,7 +446,7 @@ class _BunyanAppState extends State<BunyanApp> {
 
     _openServiceRequestScreen(
       categoryId: categoryId,
-      workType: workType,
+      workType: hasWork ? workType : null,
       governorateId: governorateId,
       directorateId: directorateId,
     );
@@ -1190,7 +1217,7 @@ class _AccountOverviewBody extends StatelessWidget {
                     ),
                     subtitle: Text(
                       hasPro
-                          ? 'تحديث بيانات نشاطك، نطاق الخدمة، أو وثائق التوثيق.'
+                          ? 'تحديث بيانات نشاطك، نطاق الخدمة، أو وثائق الاعتماد.'
                           : 'استخدم حسابك نفسه لإبراز أعمالك واستقبال طلبات العملاء.',
                       style: const TextStyle(fontSize: 12.2),
                     ),

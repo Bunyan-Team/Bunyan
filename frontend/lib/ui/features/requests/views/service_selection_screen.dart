@@ -3,17 +3,20 @@ import 'package:flutter/material.dart';
 import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../core/theme/bunyan_colors.dart';
 
-/// الشاشة الثانية في مسار التوصية (احصل على مساعدة المختصين — مطابقة لـ Get Expert Help):
-/// - تعرض الفئات الأربع المعتمدة بصورة واضحة وقابلة للفتح، وحقل بحث فوري عن أي خدمة مهنية.
-/// - فور لمس أي خدمة مهنية ينتقل المستخدم مباشرةً إلى الخطوات الـ 5 المتسلسلة للتوصية.
+/// الشاشة الثانية في مسار التوصية (احصل على مساعدة المختصين — مطابقة لـ Get Expert Help في Houzz):
+/// - تعرض الفئات الأربع المعتمدة بصورة مسطّحة ونظيفة بدون فروع أو قوائم متشعبة (Accordion).
+/// - عند النقر على أي فئة ينتقل المستخدم فوراً إلى المعالج المتسلسل لاختيار الخدمة التابعة لها وإكمال الخطوات.
+/// - وعند الكتابة في البحث العلوي تظهر الخدمات المهنية مباشرة، ولمس أي خدمة يبدأ المعالج مع تخطّي سؤال الخدمة تلقائياً.
 class ServiceSelectionScreen extends StatefulWidget {
   const ServiceSelectionScreen({
     this.initialCategoryId,
+    required this.onCategorySelected,
     required this.onServiceSelected,
     super.key,
   });
 
   final String? initialCategoryId;
+  final ValueChanged<String> onCategorySelected;
   final void Function(String categoryId, String workType) onServiceSelected;
 
   @override
@@ -22,7 +25,6 @@ class ServiceSelectionScreen extends StatefulWidget {
 
 class _ServiceSelectionScreenState extends State<ServiceSelectionScreen> {
   final TextEditingController _searchController = TextEditingController();
-  late final Set<String> _expandedCategoryIds;
 
   @override
   void initState() {
@@ -32,9 +34,6 @@ class _ServiceSelectionScreenState extends State<ServiceSelectionScreen> {
         ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
       }
     });
-    _expandedCategoryIds = <String>{
-      if (widget.initialCategoryId != null) widget.initialCategoryId!,
-    };
   }
 
   @override
@@ -151,7 +150,7 @@ class _ServiceSelectionScreenState extends State<ServiceSelectionScreen> {
               ),
               const Divider(height: 1, color: Color(0xFFEAE6DF)),
 
-              // عند البحث: عرض كل الخدمات المطابقة مباشرة، وعند الفراغ: الفئات الأربع وتحت كل فئة خدماتها
+              // عند البحث: عرض كل الخدمات المطابقة كقائمة مسطّحة، وعند الفراغ: الفئات الأربع المسطّحة فقط بنقرة واحدة
               Expanded(
                 child: query.isNotEmpty
                     ? filteredServices.isEmpty
@@ -185,7 +184,7 @@ class _ServiceSelectionScreenState extends State<ServiceSelectionScreen> {
                             },
                           )
                     : ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
                         children: [
                           const Text(
                             'اختر الفئة أو ابحث في الأعلى عن الخدمة المطلوبة',
@@ -197,131 +196,80 @@ class _ServiceSelectionScreenState extends State<ServiceSelectionScreen> {
                           ),
                           const SizedBox(height: 12),
                           for (final cat in categories) ...[
-                            Builder(
-                              builder: (context) {
-                                final isExpanded =
-                                    _expandedCategoryIds.contains(cat.id);
-                                final catServices = YemeniTradesTaxonomy
-                                    .filterWorkTypeEntries(
-                                  '',
-                                  categoryId: cat.id,
-                                );
-
-                                return Container(
-                                  margin: const EdgeInsets.only(bottom: 10),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: isExpanded
-                                          ? BunyanColors.primary800
-                                          : BunyanColors.border,
-                                      width: isExpanded ? 1.4 : 1.0,
-                                    ),
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: widget.initialCategoryId == cat.id
+                                      ? BunyanColors.primary800
+                                      : BunyanColors.border,
+                                  width: widget.initialCategoryId == cat.id
+                                      ? 1.4
+                                      : 1.0,
+                                ),
+                              ),
+                              child: InkWell(
+                                key: ValueKey<String>(
+                                  'service_cat_header_${cat.id}',
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () => widget.onCategorySelected(cat.id),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
+                                  child: Row(
                                     children: [
-                                      InkWell(
-                                        key: ValueKey<String>(
-                                          'service_cat_header_${cat.id}',
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                        onTap: () {
-                                          setState(() {
-                                            if (isExpanded) {
-                                              _expandedCategoryIds.remove(
-                                                cat.id,
-                                              );
-                                            } else {
-                                              _expandedCategoryIds.add(cat.id);
-                                            }
-                                          });
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(12),
-                                          child: Row(
-                                            children: [
-                                              ClipRRect(
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                                child: Image.asset(
-                                                  cat.imageAsset,
-                                                  width: 48,
-                                                  height: 48,
-                                                  fit: BoxFit.cover,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      cat.title,
-                                                      style: const TextStyle(
-                                                        fontSize: 15.0,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color: BunyanColors
-                                                            .inkPrimary,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      cat.subtitle,
-                                                      maxLines: 2,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        fontSize: 12.0,
-                                                        height: 1.35,
-                                                        color: BunyanColors
-                                                            .inkMuted,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Icon(
-                                                isExpanded
-                                                    ? Icons
-                                                        .keyboard_arrow_up_rounded
-                                                    : Icons
-                                                        .keyboard_arrow_down_rounded,
-                                                color: BunyanColors.inkMuted,
-                                              ),
-                                            ],
-                                          ),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: Image.asset(
+                                          cat.imageAsset,
+                                          width: 46,
+                                          height: 46,
+                                          fit: BoxFit.cover,
                                         ),
                                       ),
-                                      if (isExpanded) ...[
-                                        const Divider(height: 1),
-                                        for (var i = 0;
-                                            i < catServices.length;
-                                            i++) ...[
-                                          if (i > 0)
-                                            const Divider(
-                                              height: 1,
-                                              indent: 16,
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              cat.title,
+                                              style: const TextStyle(
+                                                fontSize: 15.0,
+                                                fontWeight: FontWeight.w700,
+                                                color: BunyanColors.inkPrimary,
+                                              ),
                                             ),
-                                          _ServiceOptionTile(
-                                            entry: catServices[i],
-                                            onTap: () =>
-                                                widget.onServiceSelected(
-                                              catServices[i].categoryId,
-                                              catServices[i].title,
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              cat.subtitle,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.0,
+                                                height: 1.35,
+                                                color: BunyanColors.inkMuted,
+                                              ),
                                             ),
-                                          ),
-                                        ],
-                                      ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Icon(
+                                        Icons.arrow_forward_ios_rounded,
+                                        size: 14,
+                                        color: BunyanColors.inkMuted,
+                                      ),
                                     ],
                                   ),
-                                );
-                              },
+                                ),
+                              ),
                             ),
                           ],
                         ],
@@ -379,3 +327,4 @@ class _ServiceOptionTile extends StatelessWidget {
     );
   }
 }
+

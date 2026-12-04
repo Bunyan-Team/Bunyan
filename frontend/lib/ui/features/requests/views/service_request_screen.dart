@@ -13,7 +13,7 @@ import '../../../core/theme/bunyan_typography.dart';
 import '../../auth/view_models/auth_session_controller.dart';
 
 /// الشاشة (08 - مسار «اطلب خدمة» للتوصية):
-/// معالج خطوات متسلسل رشيق مخصّص لـ بُنيان MVP من 5 خطوات أساسية فقط (1 من 5 ← 5 من 5)،
+/// معالج خطوات متسلسل رشيق مخصّص لـ بُنيان MVP (5 خطوات عند تحديد الخدمة مسبقاً، أو 6 خطوات بدءاً من اختيار الخدمة عند الدخول بفئة فقط)،
 /// يجمع المعطيات الجوهرية، يشغّل خوارزمية التوصية، ويعرض أفضل المهنيين المناسبين مع حفظ الطلب في «مشاريعي».
 class ServiceRequestScreen extends StatefulWidget {
   const ServiceRequestScreen({
@@ -37,15 +37,14 @@ class ServiceRequestScreen extends StatefulWidget {
   final String? initialGovernorateId;
   final String? initialDirectorateId;
   final ValueChanged<ServiceRequest>? onRequestSubmitted;
-  final ValueChanged<DirectoryProProfile>? onContactRecommendedPro;
+  final void Function(DirectoryProProfile pro, ServiceRequest request)?
+      onContactRecommendedPro;
 
   @override
   State<ServiceRequestScreen> createState() => _ServiceRequestScreenState();
 }
 
 class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
-  static const int _totalSteps = 5;
-
   final YemenLocationsRepository _locationsRepo =
       const YemenLocationsRepository();
 
@@ -57,6 +56,9 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
 
   late List<ServiceCategory> _categories;
   late List<Governorate> _governorates;
+  late final bool _needsServiceStep;
+
+  int get _totalSteps => _needsServiceStep ? 6 : 5;
 
   int _step = 1;
   late String _categoryId;
@@ -89,14 +91,16 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
     _categories = YemeniTradesTaxonomy.getCategories();
     _governorates = _locationsRepo.getGovernorates();
 
+    final initialWork = widget.initialWorkType?.trim() ?? '';
+    _needsServiceStep = initialWork.isEmpty;
+
     _categoryId = _resolveCategoryId(
       initialCategoryId: widget.initialCategoryId,
       workType: widget.initialWorkType,
     );
     final workTypes = YemeniTradesTaxonomy.getWorkTypes(categoryId: _categoryId);
-    if (widget.initialWorkType != null &&
-        widget.initialWorkType!.trim().isNotEmpty) {
-      _workType = widget.initialWorkType!.trim();
+    if (initialWork.isNotEmpty) {
+      _workType = initialWork;
     } else {
       _workType = workTypes.first;
     }
@@ -363,7 +367,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
         recommendedPros: _recommendedPros,
         onContactPro: (pro) {
           if (widget.onContactRecommendedPro != null) {
-            widget.onContactRecommendedPro!(pro);
+            widget.onContactRecommendedPro!(pro, _createdRequest!);
           }
         },
         onGoToMyProjects: () {
@@ -388,6 +392,9 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
           governorateName: gov.name,
         )
         .length;
+    final logicalStep = _needsServiceStep ? _step - 1 : _step;
+    final appBarTitle =
+        (_needsServiceStep && _step == 1) ? _selectedCategory.title : _workType;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -407,7 +414,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
           ),
         ),
         title: Text(
-          _workType,
+          appBarTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
@@ -475,11 +482,12 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
                           ),
                         ),
                       ],
-                      if (_step == 1) _buildStep1Location(gov),
-                      if (_step == 2) _buildStep2Execution(),
-                      if (_step == 3) _buildStep3PropertyAndSize(),
-                      if (_step == 4) _buildStep4TimelineAndDetails(),
-                      if (_step == 5) _buildStep5ContactAndReview(matchCount),
+                      if (logicalStep == 0) _buildStep0ServiceChoice(),
+                      if (logicalStep == 1) _buildStep1Location(gov),
+                      if (logicalStep == 2) _buildStep2Execution(),
+                      if (logicalStep == 3) _buildStep3PropertyAndSize(),
+                      if (logicalStep == 4) _buildStep4TimelineAndDetails(),
+                      if (logicalStep == 5) _buildStep5ContactAndReview(matchCount),
                     ],
                   ),
                 ),
@@ -558,6 +566,47 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildStep0ServiceChoice() {
+    final services = YemeniTradesTaxonomy.filterWorkTypeEntries(
+      '',
+      categoryId: _categoryId,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'ما الخدمة أو العمل المطلوب؟',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'اختر العمل المطلوب ضمن «${_selectedCategory.title}» لنرشّح لك أنسب المختصين.',
+          style: const TextStyle(
+            fontSize: 13.4,
+            height: 1.45,
+            color: BunyanColors.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 18),
+        for (final srv in services) ...[
+          _WizardRadioCard(
+            cardKey: ValueKey<String>('wizard_service_opt_${srv.title}'),
+            label: srv.title,
+            subtitle: srv.colloquialHint,
+            selected: _workType == srv.title,
+            onTap: () => setState(() => _workType = srv.title),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ],
     );
   }
 
@@ -927,12 +976,16 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
 
 class _WizardRadioCard extends StatelessWidget {
   const _WizardRadioCard({
+    this.cardKey,
     required this.label,
+    this.subtitle,
     required this.selected,
     required this.onTap,
   });
 
+  final Key? cardKey;
   final String label;
+  final String? subtitle;
   final bool selected;
   final VoidCallback onTap;
 
@@ -948,6 +1001,7 @@ class _WizardRadioCard extends StatelessWidget {
         ),
       ),
       child: InkWell(
+        key: cardKey,
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Padding(
@@ -965,15 +1019,34 @@ class _WizardRadioCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 14.0,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? BunyanColors.primary900
-                        : BunyanColors.inkPrimary,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14.0,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: selected
+                            ? BunyanColors.primary900
+                            : BunyanColors.inkPrimary,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.8,
+                          height: 1.35,
+                          color: BunyanColors.inkMuted,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -1005,8 +1078,18 @@ class _RecommendationResultsView extends StatelessWidget {
       backgroundColor: BunyanColors.scaffoldBg,
       appBar: AppBar(
         backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        automaticallyImplyLeading: false,
+        leading: IconButton(
+          key: const ValueKey<String>('recommendations_close_btn'),
+          tooltip: 'إغلاق والانتقال إلى مشاريعي',
+          onPressed: onGoToMyProjects,
+          icon: const Icon(
+            Icons.close_rounded,
+            size: 24,
+            color: BunyanColors.inkPrimary,
+          ),
+        ),
         title: const Text(
           'ترشيحات بُنيان لطلبك',
           style: TextStyle(
@@ -1134,6 +1217,9 @@ class _RecommendationResultsView extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton(
+                            key: ValueKey<String>(
+                              'rec_contact_pro_${rec.pro.id}',
+                            ),
                             onPressed: () => onContactPro(rec.pro),
                             child: const Text('راسل'),
                           ),

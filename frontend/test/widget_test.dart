@@ -818,7 +818,23 @@ void main() {
       Future<void> verifyQuery(String query, String expectedProName) async {
         await tester.enterText(searchInput, query);
         await tester.pumpAndSettle();
-        expect(find.text(expectedProName), findsOneWidget);
+        final target = find.text(expectedProName);
+        if (target.evaluate().isEmpty) {
+          final listScrollable = find
+              .descendant(
+                of: find.byKey(
+                  const PageStorageKey<String>('pro_directory_results_list'),
+                ),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          await tester.scrollUntilVisible(
+            target,
+            220,
+            scrollable: listScrollable,
+          );
+        }
+        expect(target, findsOneWidget);
       }
 
       await verifyQuery('موقص', 'المعلّم يحيى الحيمي لتوقيص وبناء الحجر اليمني');
@@ -826,8 +842,8 @@ void main() {
       await verifyQuery('قصاره', 'المعلّم عبدالكريم الإبي للتلييس والقصارة والبلاط');
       await verifyQuery('بردين', 'مؤسسة الجبل لتوريد النيس والكري والبلك ومواد التشطيب');
       await verifyQuery('تمساح', 'مكتب الدقة للمساحة وتمساح الأراضي والفحص');
-      await verifyQuery('طيرمانه', 'مؤسسة الصرح الحديث للعزل والترميم');
       await verifyQuery('السباك', 'فريق الخبير للسباكة والكهرباء والطاقة الشمسية');
+      await verifyQuery('طيرمانه', 'مؤسسة الصرح الحديث للعزل والترميم');
     },
   );
 
@@ -866,17 +882,30 @@ void main() {
       await tester.tap(adenTile);
       await tester.pumpAndSettle();
 
-      // التحقق من الوصول لشاشة الدليل والفلترة وبقاء شريط الفلاتر والنتيجة
+      // التحقق من الوصول لشاشة الدليل والفلترة وبقاء شريط الفلاتر والنتيجة وفئته للمقارنة
       expect(find.text('كل الفلاتر'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('pro_card_pro_aden_coast')),
+        findsOneWidget,
+      );
+      // إزالة شريحة البحث النصي تُبقي فئة المهني مفعّلة لمقارنة أقرانه في الفئة نفسها
+      await tester.tap(
+        find.byKey(const ValueKey<String>('remove_chip_search_query')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('أزل فلتر مهندسون ومكاتب هندسية'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('pro_card_pro_mimar_yemen')),
         findsOneWidget,
       );
 
       await tester.tap(find.byKey(const ValueKey<String>('directory_back_btn')));
       await tester.pumpAndSettle();
 
-      // 3. الضغط على مربع التوصية «اطلب خدمة» -> شاشة الفئات الأربع والبحث الفوري -> الانتقال المباشر للخطوات الـ 5
+      // 3. الضغط على مربع التوصية «اطلب خدمة» -> الفئات الأربع المسطّحة فقط بدون فروع منفتحة
       await tester.tap(find.byKey(const ValueKey<String>('home_get_matched_box')));
       await tester.pumpAndSettle();
       expect(find.text('اختر الخدمة المطلوبة'), findsOneWidget);
@@ -884,7 +913,30 @@ void main() {
       expect(find.text('مقاولون وشركات بناء'), findsOneWidget);
       expect(find.text('معلمون وحرفيون'), findsOneWidget);
       expect(find.text('مواد البناء والتوريد'), findsOneWidget);
+      // التحقق من عدم فتح أي فروع شجرية داخل الشاشة
+      expect(find.text('سباك (تأسيس وصيانة سباكة)'), findsNothing);
 
+      // المسار أ: النقر المباشر على فئة ينتقل فوراً للمعالج بدءاً بسؤال اختيار الخدمة (1 من 6)
+      await tester.tap(
+        find.byKey(const ValueKey<String>('service_cat_header_craftsmen')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 من 6'), findsOneWidget);
+      expect(find.text('ما الخدمة أو العمل المطلوب؟'), findsOneWidget);
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'wizard_service_opt_سباك — تأسيس وصيانة سباكة وحمامات وخزانات',
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('request_screen_close_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // المسار ب: البحث الفوري عن خدمة محددة ينتقل مباشرة للخطوات الـ 5 متخطياً سؤال الخدمة (1 من 5)
       await tester.enterText(
         find.byKey(const ValueKey<String>('service_selection_search_input')),
         'عظم',
@@ -917,6 +969,10 @@ void main() {
 
       expect(find.text('4 من 5'), findsOneWidget);
       expect(find.text('متى تخطط للبدء؟'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('request_description_input')),
+        'أحتاج بناء عظم لفيلا من دورين مع بدروم في الأمانة.',
+      );
       await tester.tap(find.byKey(const ValueKey<String>('wizard_next_btn')));
       await tester.pumpAndSettle();
 
@@ -938,14 +994,84 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // شاشة نتائج خوارزمية التوصية الفورية للمهنيين المناسبين ثم «مشاريعي»
+      // شاشة نتائج خوارزمية التوصية الفورية للمهنيين المناسبين + زر الإغلاق + وراثة التفاصيل عند المراسلة
       expect(find.text('ترشيحات بُنيان لطلبك'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('recommendations_close_btn')),
+        findsOneWidget,
+      );
       expect(find.text('شركة الرواسي للمقاولات والإنشاءات'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('rec_contact_pro_pro_alrawasi')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('راسل المهني'), findsOneWidget);
+      expect(
+        find.text('أحتاج بناء عظم لفيلا من دورين مع بدروم في الأمانة.'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('contact_pro_close_btn')),
+      );
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byKey(const ValueKey<String>('go_to_my_projects_btn')));
       await tester.pumpAndSettle();
 
       expect(find.text('مشاريعي وطلباتي'), findsOneWidget);
       expect(find.text('مقاول بناء عظم (قواعد وأعمدة وأسقف)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ContactProScreen hides fake rating stars for newly joined Pro without reviews and Directory Request CTA opens service step directly',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // فتح فئة المهندسين من الرئيسية
+      await tester.tap(find.text('مهندسون ومكاتب هندسية'));
+      await tester.pumpAndSettle();
+
+      // الانتقال لملف المهني المنضم حديثاً بدون تقييمات ومراسلته
+      final listScrollable = find
+          .descendant(
+            of: find.byKey(
+              const PageStorageKey<String>('pro_directory_results_list'),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey<String>('pro_card_pro_new_dar_arch')),
+        250,
+        scrollable: listScrollable,
+      );
+      await tester.pumpAndSettle();
+
+      final contactBtn = find.descendant(
+        of: find.byKey(const ValueKey<String>('pro_card_pro_new_dar_arch')),
+        matching: find.text('راسل المهني'),
+      );
+      await tester.ensureVisible(contactBtn);
+      await tester.tap(contactBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('راسل المهني'), findsOneWidget);
+      expect(
+        find.text('انضم حديثاً • مهندسون ومكاتب هندسية'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.star_rounded), findsNothing);
     },
   );
 }

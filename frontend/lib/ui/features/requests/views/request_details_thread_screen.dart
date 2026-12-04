@@ -82,6 +82,15 @@ class _RequestDetailsThreadScreenState
 
     _messageController.clear();
     FocusScope.of(context).unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   String _formatTime(DateTime dt) {
@@ -138,7 +147,7 @@ class _RequestDetailsThreadScreenState
                 Text(
                   asPro
                       ? 'المالك: ${req.ownerName}'
-                      : (req.targetProName ?? 'طلب منشور للمؤهلين'),
+                      : (req.targetProName ?? 'طلب منشور للمهنيين المناسبين'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

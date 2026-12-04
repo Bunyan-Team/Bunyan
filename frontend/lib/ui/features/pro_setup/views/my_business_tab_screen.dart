@@ -126,7 +126,7 @@ class MyBusinessTabScreen extends StatelessWidget {
               Icons.visibility_outlined,
             ),
           ProProfileState.needsCompletion => (
-              'مطلوب تعديل واستكمال بيانات التوثيق',
+              'مطلوب تعديل واستكمال بيانات الاعتماد',
               'راجع ملاحظة الإدارة أدناه وأعد إرسال الملف للاعتماد.',
               'تعديل المطلوب',
               Icons.edit_outlined,
@@ -401,7 +401,7 @@ class MyBusinessTabScreen extends StatelessWidget {
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 2),
                         child: Text(
-                          'أدوات العمل التي ستُفعّل بعد التوثيق',
+                          'أدوات العمل التي ستُفعّل بعد اعتماد الإدارة',
                           style: TextStyle(
                             fontSize: 14.2,
                             fontWeight: FontWeight.w700,

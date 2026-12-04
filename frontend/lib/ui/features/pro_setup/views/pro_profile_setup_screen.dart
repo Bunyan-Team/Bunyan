@@ -234,7 +234,7 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
         draft.contractTemplateName == null) {
       setState(() {
         _validationBanner =
-            'لإرسال طلب التوثيق، أرفق وثيقة الهوية/الترخيص وصيغة العقد الخاصة بك (أو اختر «حفظ التقدم» لاستكمالها لاحقاً).';
+            'لإرسال طلب الاعتماد، أرفق وثيقة الهوية/الترخيص وصيغة العقد الخاصة بك (أو اختر «حفظ التقدم» لاستكمالها لاحقاً).';
       });
       return;
     }
@@ -321,7 +321,7 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
-                                  'اكتمال بيانات الملف والتوثيق',
+                                  'اكتمال بيانات الملف والاعتماد',
                                   style: TextStyle(
                                     fontSize: 12.2,
                                     fontWeight: FontWeight.w600,
@@ -752,7 +752,7 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                             ),
                             onPressed: _handleSubmitForVerification,
                             child: const Text(
-                              'إرسال للمراجعة والتوثيق',
+                              'إرسال لاعتماد الإدارة',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
