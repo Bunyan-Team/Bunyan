@@ -19,3 +19,10 @@ CREATE TABLE public.governorates (
     name_ar text NOT NULL,
     sort_order integer NOT NULL
 );
+
+CREATE TABLE public.directorates (
+    id varchar PRIMARY KEY,
+    governorate_id varchar NOT NULL REFERENCES public.governorates (id),
+    name_ar text NOT NULL,
+    sort_order integer NOT NULL
+);
