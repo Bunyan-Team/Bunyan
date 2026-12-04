@@ -13,3 +13,9 @@ CREATE TABLE public.users (
     created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE public.governorates (
+    id varchar PRIMARY KEY,
+    name_ar text NOT NULL,
+    sort_order integer NOT NULL
+);
