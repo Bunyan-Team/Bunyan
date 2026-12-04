@@ -1074,4 +1074,75 @@ void main() {
       expect(find.byIcon(Icons.star_rounded), findsNothing);
     },
   );
+
+  testWidgets(
+    'Motion & Craft: Directory auto-scrolls to top on new query, formats Arabic pluralization, wires Hero transitions, and animates Wizard Forward/Back',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController();
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      // 1. الدخول لدليل المقاولين والتمرير للأسفل ثم كتابة بحث جديد -> يعود تلقائياً لأعلى النتائج وتصح صيغة الجمع العربي
+      await tester.tap(find.text('مقاولون وشركات بناء'));
+      await tester.pumpAndSettle();
+
+      final listFinder = find.byKey(
+        const PageStorageKey<String>('pro_directory_results_list'),
+      );
+      await tester.drag(listFinder, const Offset(0, -450));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ListView>(listFinder).controller!.offset,
+        greaterThan(100),
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('directory_search_input')),
+        'الرواسي',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListView>(listFinder).controller!.offset, 0.0);
+      expect(find.text('مهني واحد • حسب الملاءمة'), findsOneWidget);
+
+      // التحقق من وجود علامة Hero المتطابقة بين البطاقة وملف المهني العام
+      final cardHero = find.byWidgetPredicate(
+        (w) => w is Hero && w.tag == 'pro_cover_pro_alrawasi',
+      );
+      expect(cardHero, findsOneWidget);
+
+      await tester.tap(find.text('شركة الرواسي للمقاولات والإنشاءات'));
+      await tester.pumpAndSettle();
+      expect(cardHero, findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_profile_back_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // 2. التحقق من سلاسة التقدم والرجوع داخل المعالج المتسلسل (1 من 6 -> 2 من 6 -> 1 من 6)
+      await tester.tap(find.byKey(const ValueKey<String>('directory_back_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('home_get_matched_box')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('service_cat_header_contracting')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 من 6'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('wizard_next_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 من 6'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('wizard_prev_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 من 6'), findsOneWidget);
+    },
+  );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../motion/bunyan_motion.dart';
 import 'bunyan_colors.dart';
 import 'bunyan_spacing.dart';
 import 'bunyan_typography.dart';
@@ -29,6 +30,16 @@ abstract final class BunyanTheme {
       textTheme: BunyanTypography.textTheme,
       scaffoldBackgroundColor: BunyanColors.scaffoldBg,
       colorScheme: colorScheme,
+      splashFactory: InkRipple.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: BunyanPageTransitionsBuilder(),
+          TargetPlatform.iOS: BunyanPageTransitionsBuilder(),
+          TargetPlatform.windows: BunyanPageTransitionsBuilder(),
+          TargetPlatform.macOS: BunyanPageTransitionsBuilder(),
+          TargetPlatform.linux: BunyanPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: BunyanColors.cardBg,
         foregroundColor: BunyanColors.inkPrimary,
@@ -149,6 +160,10 @@ abstract final class BunyanTheme {
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: BunyanColors.cardBg,
         surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        dragHandleColor: Color(0xFFD2CEC7),
+        dragHandleSize: Size(38, 4),
+        clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
         ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../motion/bunyan_motion.dart';
 import '../theme/bunyan_colors.dart';
 import '../theme/bunyan_spacing.dart';
 import '../theme/bunyan_typography.dart';
@@ -340,26 +342,65 @@ class _HouzzSlimBottomBar extends StatelessWidget {
                   button: true,
                   label: item.label,
                   child: InkWell(
-                    onTap: () => onTap(index),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    onTap: () {
+                      if (!isSelected) {
+                        HapticFeedback.selectionClick();
+                      }
+                      onTap(index);
+                    },
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
-                        ExcludeSemantics(child: iconWidget),
-                        const SizedBox(height: 3),
-                        ExcludeSemantics(
-                          child: Text(
-                            item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.8,
-                              height: 1.1,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
-                              color: color,
+                        Positioned(
+                          top: 0,
+                          child: AnimatedContainer(
+                            duration: BunyanMotion.fast,
+                            curve: BunyanMotion.curve,
+                            width: isSelected ? 24 : 0,
+                            height: 2.5,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? BunyanColors.primary800
+                                  : Colors.transparent,
+                              borderRadius: const BorderRadius.vertical(
+                                bottom: Radius.circular(3),
+                              ),
                             ),
                           ),
+                        ),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            ExcludeSemantics(
+                              child: AnimatedScale(
+                                scale: isSelected ? 1.06 : 1.0,
+                                duration: BunyanMotion.fast,
+                                curve: BunyanMotion.curve,
+                                child: iconWidget,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            ExcludeSemantics(
+                              child: AnimatedDefaultTextStyle(
+                                duration: BunyanMotion.fast,
+                                curve: BunyanMotion.curve,
+                                style: TextStyle(
+                                  fontFamily: BunyanTypography.fontFamily,
+                                  fontSize: 10.8,
+                                  height: 1.1,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                  color: color,
+                                ),
+                                child: Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

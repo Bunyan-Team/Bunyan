@@ -8,6 +8,7 @@ import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../../domain/models/yemen_location.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../auth/view_models/auth_session_controller.dart';
@@ -61,6 +62,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
   int get _totalSteps => _needsServiceStep ? 6 : 5;
 
   int _step = 1;
+  bool _movingForward = true;
   late String _categoryId;
   late String _workType;
   String? _governorateId;
@@ -213,7 +215,11 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _errorBanner = null);
     if (_step < _totalSteps) {
-      setState(() => _step++);
+      HapticFeedback.selectionClick();
+      setState(() {
+        _movingForward = true;
+        _step++;
+      });
     }
   }
 
@@ -221,7 +227,11 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _errorBanner = null);
     if (_step > 1) {
-      setState(() => _step--);
+      HapticFeedback.selectionClick();
+      setState(() {
+        _movingForward = false;
+        _step--;
+      });
     } else {
       Navigator.of(context).pop();
     }
@@ -361,25 +371,43 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final Widget activeView;
     if (_createdRequest != null) {
-      return _RecommendationResultsView(
-        request: _createdRequest!,
-        recommendedPros: _recommendedPros,
-        onContactPro: (pro) {
-          if (widget.onContactRecommendedPro != null) {
-            widget.onContactRecommendedPro!(pro, _createdRequest!);
-          }
-        },
-        onGoToMyProjects: () {
-          if (widget.onRequestSubmitted != null) {
-            widget.onRequestSubmitted!(_createdRequest!);
-          } else {
-            Navigator.of(context).pop(_createdRequest);
-          }
-        },
+      activeView = KeyedSubtree(
+        key: const ValueKey<String>('recommendations_view'),
+        child: _RecommendationResultsView(
+          request: _createdRequest!,
+          recommendedPros: _recommendedPros,
+          onContactPro: (pro) {
+            if (widget.onContactRecommendedPro != null) {
+              widget.onContactRecommendedPro!(pro, _createdRequest!);
+            }
+          },
+          onGoToMyProjects: () {
+            if (widget.onRequestSubmitted != null) {
+              widget.onRequestSubmitted!(_createdRequest!);
+            } else {
+              Navigator.of(context).pop(_createdRequest);
+            }
+          },
+        ),
+      );
+    } else {
+      activeView = KeyedSubtree(
+        key: const ValueKey<String>('wizard_view'),
+        child: _buildWizardScaffold(context),
       );
     }
 
+    return AnimatedSwitcher(
+      duration: BunyanMotion.medium,
+      switchInCurve: BunyanMotion.curve,
+      switchOutCurve: BunyanMotion.reverseCurve,
+      child: activeView,
+    );
+  }
+
+  Widget _buildWizardScaffold(BuildContext context) {
     final gov = _selectedGovernorate;
     final dir = _selectedDirectorate;
     final matchCount = widget.requestsRepository
@@ -413,14 +441,21 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
             color: BunyanColors.inkPrimary,
           ),
         ),
-        title: Text(
-          appBarTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-            color: BunyanColors.inkPrimary,
+        title: AnimatedSwitcher(
+          duration: BunyanMotion.fast,
+          child: Align(
+            key: ValueKey<String>(appBarTitle),
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              appBarTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                color: BunyanColors.inkPrimary,
+              ),
+            ),
           ),
         ),
         actions: [
@@ -442,12 +477,17 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
       ),
       body: Column(
         children: [
-          LinearProgressIndicator(
-            value: _step / _totalSteps,
-            minHeight: 3,
-            backgroundColor: const Color(0xFFEAE6DF),
-            valueColor: const AlwaysStoppedAnimation<Color>(
-              BunyanColors.primary800,
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: _step / _totalSteps),
+            duration: BunyanMotion.medium,
+            curve: BunyanMotion.curve,
+            builder: (context, animatedValue, _) => LinearProgressIndicator(
+              value: animatedValue,
+              minHeight: 3,
+              backgroundColor: const Color(0xFFEAE6DF),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                BunyanColors.primary800,
+              ),
             ),
           ),
           Expanded(
@@ -482,12 +522,56 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
                           ),
                         ),
                       ],
-                      if (logicalStep == 0) _buildStep0ServiceChoice(),
-                      if (logicalStep == 1) _buildStep1Location(gov),
-                      if (logicalStep == 2) _buildStep2Execution(),
-                      if (logicalStep == 3) _buildStep3PropertyAndSize(),
-                      if (logicalStep == 4) _buildStep4TimelineAndDetails(),
-                      if (logicalStep == 5) _buildStep5ContactAndReview(matchCount),
+                      AnimatedSwitcher(
+                        duration: BunyanMotion.medium,
+                        switchInCurve: BunyanMotion.curve,
+                        switchOutCurve: BunyanMotion.reverseCurve,
+                        layoutBuilder: (currentChild, previousChildren) {
+                          return Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              ...previousChildren,
+                              ?currentChild,
+                            ],
+                          );
+                        },
+                        transitionBuilder: (child, animation) {
+                          final isIncoming =
+                              child.key == ValueKey<int>(logicalStep);
+                          final curved = CurvedAnimation(
+                            parent: animation,
+                            curve: BunyanMotion.curve,
+                            reverseCurve: BunyanMotion.reverseCurve,
+                          );
+                          final isRtl =
+                              Directionality.of(context) == TextDirection.rtl;
+                          final dirSign = _movingForward ? 1.0 : -1.0;
+                          final beginOffset = isIncoming
+                              ? Offset((isRtl ? -0.10 : 0.10) * dirSign, 0)
+                              : Offset((isRtl ? 0.06 : -0.06) * dirSign, 0);
+                          return FadeTransition(
+                            opacity: curved,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: beginOffset,
+                                end: Offset.zero,
+                              ).animate(curved),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: KeyedSubtree(
+                          key: ValueKey<int>(logicalStep),
+                          child: switch (logicalStep) {
+                            0 => _buildStep0ServiceChoice(),
+                            1 => _buildStep1Location(gov),
+                            2 => _buildStep2Execution(),
+                            3 => _buildStep3PropertyAndSize(),
+                            4 => _buildStep4TimelineAndDetails(),
+                            _ => _buildStep5ContactAndReview(matchCount),
+                          },
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -991,65 +1075,73 @@ class _WizardRadioCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? BunyanColors.primary50 : Colors.white,
-      shape: RoundedRectangleBorder(
+    return AnimatedContainer(
+      duration: BunyanMotion.fast,
+      curve: BunyanMotion.curve,
+      decoration: BoxDecoration(
+        color: selected ? BunyanColors.primary50 : Colors.white,
         borderRadius: BorderRadius.circular(8),
-        side: BorderSide(
+        border: Border.all(
           color: selected ? BunyanColors.primary800 : BunyanColors.border,
           width: selected ? 1.5 : 1.0,
         ),
       ),
-      child: InkWell(
-        key: cardKey,
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          child: Row(
-            children: [
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                size: 20,
-                color: selected
-                    ? BunyanColors.primary800
-                    : const Color(0xFFA0A8B0),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 14.0,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        color: selected
-                            ? BunyanColors.primary900
-                            : BunyanColors.inkPrimary,
-                      ),
-                    ),
-                    if (subtitle != null && subtitle!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: cardKey,
+          borderRadius: BorderRadius.circular(8),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              children: [
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  size: 20,
+                  color: selected
+                      ? BunyanColors.primary800
+                      : const Color(0xFFA0A8B0),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        subtitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.8,
-                          height: 1.35,
-                          color: BunyanColors.inkMuted,
+                        label,
+                        style: TextStyle(
+                          fontSize: 14.0,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected
+                              ? BunyanColors.primary900
+                              : BunyanColors.inkPrimary,
                         ),
                       ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.8,
+                            height: 1.35,
+                            color: BunyanColors.inkMuted,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

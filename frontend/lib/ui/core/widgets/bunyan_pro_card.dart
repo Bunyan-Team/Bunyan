@@ -25,6 +25,7 @@ class BunyanProCard extends StatefulWidget {
     this.showSpecialtySubtitle = false,
     this.matchScorePercent,
     this.matchExplanation,
+    this.heroTag,
     this.contactLabel = 'راسل المهني',
     this.onContactPressed,
     this.onTap,
@@ -44,6 +45,7 @@ class BunyanProCard extends StatefulWidget {
   final bool showSpecialtySubtitle;
   final int? matchScorePercent;
   final String? matchExplanation;
+  final String? heroTag;
   final String contactLabel;
   final VoidCallback? onContactPressed;
   final VoidCallback? onTap;
@@ -127,10 +129,27 @@ class _BunyanProCardState extends State<BunyanProCard> {
                             itemCount: slides.length,
                             onPageChanged: (idx) =>
                                 setState(() => _activeSlide = idx),
-                            itemBuilder: (context, idx) => Image.asset(
-                              slides[idx],
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => _buildFallbackCover(),
+                            itemBuilder: (context, idx) {
+                              final img = Image.asset(
+                                slides[idx],
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => _buildFallbackCover(),
+                              );
+                              if (idx == 0 && widget.heroTag != null) {
+                                return Hero(
+                                  tag: widget.heroTag!,
+                                  child: img,
+                                );
+                              }
+                              return img;
+                            },
+                          )
+                        else if (widget.heroTag != null)
+                          Hero(
+                            tag: widget.heroTag!,
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: _buildFallbackCover(isNewProfile: true),
                             ),
                           )
                         else

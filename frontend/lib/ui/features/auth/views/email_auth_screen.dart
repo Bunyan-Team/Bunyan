@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../view_models/auth_session_controller.dart';
 import '../view_models/email_auth_view_model.dart';
@@ -139,39 +140,60 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // 1. عنوان الشاشة المتغير بسلاسة بين الدخول وإنشاء الحساب
-                      Text(
-                        isSignUp
-                            ? 'إنشاء حساب في بُنيان'
-                            : 'تسجيل الدخول بالبريد الإلكتروني',
-                        style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w700,
-                          height: 1.28,
-                          color: BunyanColors.inkPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        isSignUp
-                            ? 'أدخل بريدك الإلكتروني وكلمة مرور قوية للمتابعة.'
-                            : 'أدخل بريدك الإلكتروني وكلمة المرور للمتابعة إلى حسابك.',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          height: 1.5,
-                          color: BunyanColors.inkMuted,
+                      AnimatedSwitcher(
+                        duration: BunyanMotion.fast,
+                        switchInCurve: BunyanMotion.curve,
+                        switchOutCurve: BunyanMotion.reverseCurve,
+                        child: Align(
+                          key: ValueKey<bool>(isSignUp),
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                isSignUp
+                                    ? 'إنشاء حساب في بُنيان'
+                                    : 'تسجيل الدخول بالبريد الإلكتروني',
+                                style: const TextStyle(
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.28,
+                                  color: BunyanColors.inkPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                isSignUp
+                                    ? 'أدخل بريدك الإلكتروني وكلمة مرور قوية للمتابعة.'
+                                    : 'أدخل بريدك الإلكتروني وكلمة المرور للمتابعة إلى حسابك.',
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.5,
+                                  color: BunyanColors.inkMuted,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       const SizedBox(height: 22),
 
                       // 2. شريط التنبيه الواضح عند خطأ بيانات الدخول أو تعذر الاتصال
-                      if (_viewModel.bannerErrorMessage != null) ...[
-                        _AuthErrorBanner(
-                          message: _viewModel.bannerErrorMessage!,
-                          isNetworkError: _viewModel.bannerErrorType ==
-                              EmailAuthErrorType.networkFailure,
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                      AnimatedSize(
+                        duration: BunyanMotion.fast,
+                        curve: BunyanMotion.curve,
+                        alignment: Alignment.topCenter,
+                        child: _viewModel.bannerErrorMessage != null
+                            ? Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: _AuthErrorBanner(
+                                  message: _viewModel.bannerErrorMessage!,
+                                  isNetworkError: _viewModel.bannerErrorType ==
+                                      EmailAuthErrorType.networkFailure,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
 
                       // 3. حقل البريد الإلكتروني (معزول الاتجاه LTR لقراءة البريد بدون انعكاس)
                       _FieldLabel(label: 'البريد الإلكتروني'),

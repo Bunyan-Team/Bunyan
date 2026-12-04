@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 
 /// الشاشة الثانية في مسار التوصية (احصل على مساعدة المختصين — مطابقة لـ Get Expert Help في Houzz):
@@ -196,77 +198,85 @@ class _ServiceSelectionScreenState extends State<ServiceSelectionScreen> {
                           ),
                           const SizedBox(height: 12),
                           for (final cat in categories) ...[
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: widget.initialCategoryId == cat.id
-                                      ? BunyanColors.primary800
-                                      : BunyanColors.border,
-                                  width: widget.initialCategoryId == cat.id
-                                      ? 1.4
-                                      : 1.0,
-                                ),
-                              ),
-                              child: InkWell(
-                                key: ValueKey<String>(
-                                  'service_cat_header_${cat.id}',
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => widget.onCategorySelected(cat.id),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 11,
+                            BunyanTapScale(
+                              pressedScale: 0.982,
+                              child: Container(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: widget.initialCategoryId == cat.id
+                                        ? BunyanColors.primary800
+                                        : BunyanColors.border,
+                                    width: widget.initialCategoryId == cat.id
+                                        ? 1.4
+                                        : 1.0,
                                   ),
-                                  child: Row(
-                                    children: [
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(6),
-                                        child: Image.asset(
-                                          cat.imageAsset,
-                                          width: 46,
-                                          height: 46,
-                                          fit: BoxFit.cover,
+                                ),
+                                child: InkWell(
+                                  key: ValueKey<String>(
+                                    'service_cat_header_${cat.id}',
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    widget.onCategorySelected(cat.id);
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 11,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: Image.asset(
+                                            cat.imageAsset,
+                                            width: 46,
+                                            height: 46,
+                                            fit: BoxFit.cover,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              cat.title,
-                                              style: const TextStyle(
-                                                fontSize: 15.0,
-                                                fontWeight: FontWeight.w700,
-                                                color: BunyanColors.inkPrimary,
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                cat.title,
+                                                style: const TextStyle(
+                                                  fontSize: 15.0,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      BunyanColors.inkPrimary,
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              cat.subtitle,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 12.0,
-                                                height: 1.35,
-                                                color: BunyanColors.inkMuted,
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                cat.subtitle,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 12.0,
+                                                  height: 1.35,
+                                                  color: BunyanColors.inkMuted,
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Icon(
-                                        Icons.arrow_forward_ios_rounded,
-                                        size: 14,
-                                        color: BunyanColors.inkMuted,
-                                      ),
-                                    ],
+                                        const SizedBox(width: 8),
+                                        const Icon(
+                                          Icons.arrow_forward_ios_rounded,
+                                          size: 14,
+                                          color: BunyanColors.inkMuted,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),

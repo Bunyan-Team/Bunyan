@@ -4,6 +4,7 @@ import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/yemen_location.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_spacing.dart';
 import '../../../core/theme/bunyan_typography.dart';
@@ -43,29 +44,52 @@ class ProDirectoryScreen extends StatefulWidget {
 
 class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
   late final TextEditingController _searchController;
+  final ScrollController _resultsScrollController = ScrollController();
+  late String _lastFilterSignature;
+
+  static String _filterSignature(DirectoryFilterState f) =>
+      '${f.searchQuery}|${f.governorateId}|${f.directorateId}|${f.categoryId}|${f.workType}|${f.verifiedOnly}|${f.minRating}|${f.withPortfolioOnly}';
 
   @override
   void initState() {
     super.initState();
     _searchController =
         TextEditingController(text: widget.viewModel.filter.searchQuery);
-    widget.viewModel.addListener(_syncSearchField);
+    _lastFilterSignature = _filterSignature(widget.viewModel.filter);
+    widget.viewModel.addListener(_onViewModelChanged);
   }
 
   @override
   void dispose() {
-    widget.viewModel.removeListener(_syncSearchField);
+    widget.viewModel.removeListener(_onViewModelChanged);
     _searchController.dispose();
+    _resultsScrollController.dispose();
     super.dispose();
   }
 
-  void _syncSearchField() {
+  void _onViewModelChanged() {
     final modelText = widget.viewModel.filter.searchQuery;
     if (_searchController.text != modelText) {
       _searchController.value = TextEditingValue(
         text: modelText,
         selection: TextSelection.collapsed(offset: modelText.length),
       );
+    }
+
+    final nextSig = _filterSignature(widget.viewModel.filter);
+    if (nextSig != _lastFilterSignature) {
+      _lastFilterSignature = nextSig;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _resultsScrollController.hasClients &&
+            _resultsScrollController.offset > 0) {
+          _resultsScrollController.animateTo(
+            0,
+            duration: BunyanMotion.fast,
+            curve: BunyanMotion.curve,
+          );
+        }
+      });
     }
   }
 
@@ -430,47 +454,59 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
                           ),
 
                           // صف شرائح الفلاتر المطبّقة بعلامة (×) مستقلة وبنسب رشيقة (H03)
-                          if (appliedChips.isNotEmpty)
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                16,
-                                0,
-                                16,
-                                9,
-                              ),
-                              child: Row(
-                                children: [
-                                  for (var i = 0;
-                                      i < appliedChips.length;
-                                      i++) ...[
-                                    if (i > 0) const SizedBox(width: 6),
-                                    _AppliedFilterChip(spec: appliedChips[i]),
-                                  ],
-                                  if (appliedChips.length >= 2) ...[
-                                    const SizedBox(width: 8),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(4),
-                                      onTap: widget.viewModel.resetAllFilters,
-                                      child: const Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 3,
-                                        ),
-                                        child: Text(
-                                          'مسح الكل',
-                                          style: TextStyle(
-                                            fontSize: 11.8,
-                                            fontWeight: FontWeight.w700,
-                                            color: BunyanColors.primary800,
-                                          ),
-                                        ),
-                                      ),
+                          AnimatedSize(
+                            duration: BunyanMotion.fast,
+                            curve: BunyanMotion.curve,
+                            alignment: Alignment.topCenter,
+                            child: appliedChips.isEmpty
+                                ? const SizedBox.shrink()
+                                : SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    padding:
+                                        const EdgeInsetsDirectional.fromSTEB(
+                                      16,
+                                      0,
+                                      16,
+                                      9,
                                     ),
-                                  ],
-                                ],
-                              ),
-                            ),
+                                    child: Row(
+                                      children: [
+                                        for (var i = 0;
+                                            i < appliedChips.length;
+                                            i++) ...[
+                                          if (i > 0) const SizedBox(width: 6),
+                                          _AppliedFilterChip(
+                                            spec: appliedChips[i],
+                                          ),
+                                        ],
+                                        if (appliedChips.length >= 2) ...[
+                                          const SizedBox(width: 8),
+                                          InkWell(
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                            onTap: widget
+                                                .viewModel.resetAllFilters,
+                                            child: const Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 3,
+                                              ),
+                                              child: Text(
+                                                'مسح الكل',
+                                                style: TextStyle(
+                                                  fontSize: 11.8,
+                                                  fontWeight: FontWeight.w700,
+                                                  color:
+                                                      BunyanColors.primary800,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                          ),
                         ],
                       ),
                     ),
@@ -500,6 +536,7 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
                                   key: const PageStorageKey<String>(
                                     'pro_directory_results_list',
                                   ),
+                                  controller: _resultsScrollController,
                                   padding:
                                       const EdgeInsetsDirectional.fromSTEB(
                                     BunyanSpacing.md,
@@ -551,6 +588,7 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
                                       matchExplanation: item.matchExplanation,
                                       portfolioAssets: pro.portfolioAssets,
                                       isVerified: pro.isVerified,
+                                      heroTag: 'pro_cover_${pro.id}',
                                       onTap: () => widget.onOpenProProfile(pro),
                                       onContactPressed: () =>
                                           widget.onContactPro(pro),
@@ -767,6 +805,13 @@ class _DirectoryResultsBar extends StatelessWidget {
   final VoidCallback onDismissAdjustment;
   final VoidCallback onRequestServiceTap;
 
+  static String _formatProCount(int count) {
+    if (count == 1) return 'مهني واحد';
+    if (count == 2) return 'مهنيان';
+    if (count >= 3 && count <= 10) return '$count مهنيين';
+    return '$count مهنياً';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -819,7 +864,7 @@ class _DirectoryResultsBar extends StatelessWidget {
           children: [
             Flexible(
               child: Text(
-                '$count ${count == 1 ? 'مهني مؤهل' : 'مهنيين مؤهلين'} • حسب الملاءمة',
+                '${_formatProCount(count)} • حسب الملاءمة',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(

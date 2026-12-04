@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../view_models/auth_session_controller.dart';
 
@@ -364,22 +366,31 @@ class _UsageChoiceTile extends StatelessWidget {
     return Semantics(
       selected: isSelected,
       button: true,
-      child: Material(
-        color: isSelected ? BunyanColors.primary50 : BunyanColors.cardBg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
-          side: BorderSide(
-            color: isSelected
-                ? BunyanColors.primary800
-                : const Color(0xFFD6D2CA),
-            width: isSelected ? 1.5 : 1.0,
+      child: BunyanTapScale(
+        pressedScale: 0.985,
+        child: AnimatedContainer(
+          duration: BunyanMotion.fast,
+          curve: BunyanMotion.curve,
+          decoration: BoxDecoration(
+            color: isSelected ? BunyanColors.primary50 : BunyanColors.cardBg,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: isSelected
+                  ? BunyanColors.primary800
+                  : const Color(0xFFD6D2CA),
+              width: isSelected ? 1.5 : 1.0,
+            ),
           ),
-        ),
-        child: InkWell(
-          key: tileKey,
-          borderRadius: BorderRadius.circular(6),
-          onTap: onTap,
-          child: Padding(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: tileKey,
+              borderRadius: BorderRadius.circular(6),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                onTap();
+              },
+              child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -470,6 +481,8 @@ class _UsageChoiceTile extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
         ),
       ),
     );

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../domain/models/service_category.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_spacing.dart';
 import '../view_models/owner_home_view_model.dart';
@@ -226,12 +228,6 @@ class _RequestServiceHeroBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(
-        16,
-        isCompact ? 14 : 18,
-        16,
-        isCompact ? 15 : 20,
-      ),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topRight,
@@ -244,97 +240,163 @@ class _RequestServiceHeroBanner extends StatelessWidget {
         borderRadius:
             isRounded ? BorderRadius.circular(10) : BorderRadius.zero,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Text(
-            'تواصل مع مهنيين محليين لمشروعك',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: isCompact ? 17.5 : 19,
-              fontWeight: FontWeight.w700,
-              height: 1.22,
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _BlueprintGridPainter(),
+              ),
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            'حدد الخدمة وموقع مشروعك وسنوصلك بالمهنيين المناسبين.',
-            style: TextStyle(
-              color: BunyanColors.primary100,
-              fontSize: isCompact ? 12.0 : 12.8,
-              height: 1.34,
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              isCompact ? 14 : 18,
+              16,
+              isCompact ? 15 : 20,
             ),
-          ),
-          SizedBox(height: isCompact ? 9 : 14),
-          // الصندوق الأبيض الموحّد: نقرة واحدة على الحقل أو الزر تفتح شاشة اختيار الخدمة
-          Material(
-            color: BunyanColors.cardBg,
-            borderRadius: BorderRadius.circular(5),
-            child: InkWell(
-              key: const ValueKey<String>('home_get_matched_box'),
-              borderRadius: BorderRadius.circular(5),
-              onTap: onStartMatchingTap,
-              child: Padding(
-                padding: EdgeInsets.all(isCompact ? 7 : 9),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      height: isCompact ? 35 : 39,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: BunyanColors.cardBg,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: const Color(0xFFDCD7CE)),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(
-                            Icons.search_rounded,
-                            size: 17,
-                            color: BunyanColors.inkMuted,
-                          ),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'ما الخدمة التي تحتاجها؟',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.6,
-                                color: BunyanColors.inkMuted,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'تواصل مع مهنيين محليين لمشروعك',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: isCompact ? 17.5 : 19,
+                    fontWeight: FontWeight.w700,
+                    height: 1.22,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'حدد الخدمة وموقع مشروعك وسنوصلك بالمهنيين المناسبين.',
+                  style: TextStyle(
+                    color: BunyanColors.primary100,
+                    fontSize: isCompact ? 12.0 : 12.8,
+                    height: 1.34,
+                  ),
+                ),
+                SizedBox(height: isCompact ? 9 : 14),
+                // الصندوق الأبيض الموحّد: نقرة واحدة على الحقل أو الزر تفتح شاشة اختيار الخدمة بنبضة لمسية لطيفة
+                BunyanTapScale(
+                  pressedScale: 0.985,
+                  child: Material(
+                    color: BunyanColors.cardBg,
+                    borderRadius: BorderRadius.circular(5),
+                    child: InkWell(
+                      key: const ValueKey<String>('home_get_matched_box'),
+                      borderRadius: BorderRadius.circular(5),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onStartMatchingTap();
+                      },
+                      child: Padding(
+                        padding: EdgeInsets.all(isCompact ? 7 : 9),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              height: isCompact ? 35 : 39,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: BunyanColors.cardBg,
+                                borderRadius: BorderRadius.circular(4),
+                                border:
+                                    Border.all(color: const Color(0xFFDCD7CE)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(
+                                    Icons.search_rounded,
+                                    size: 17,
+                                    color: BunyanColors.inkMuted,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'ما الخدمة التي تحتاجها؟',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.6,
+                                        color: BunyanColors.inkMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: isCompact ? 6 : 8),
-                    Container(
-                      height: isCompact ? 35 : 39,
-                      decoration: BoxDecoration(
-                        color: BunyanColors.primary800,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'اطلب خدمة',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.2,
-                          fontWeight: FontWeight.w700,
+                            SizedBox(height: isCompact ? 6 : 8),
+                            Container(
+                              height: isCompact ? 35 : 39,
+                              decoration: BoxDecoration(
+                                color: BunyanColors.primary800,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'اطلب خدمة',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13.2,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// توقيع هندسي معماري خفيف لخلفية البانر الرئيسي مستوحى من المخططات الإنشائية (Blueprint Grid).
+class _BlueprintGridPainter extends CustomPainter {
+  const _BlueprintGridPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.045)
+      ..strokeWidth = 0.7;
+
+    const step = 22.0;
+    for (var x = 0.0; x <= size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), linePaint);
+    }
+    for (var y = 0.0; y <= size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), linePaint);
+    }
+
+    final accentGlow = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          BunyanColors.accent500.withValues(alpha: 0.12),
+          Colors.transparent,
+        ],
+      ).createShader(
+        Rect.fromCircle(center: Offset(0, size.height * 0.25), radius: 140),
+      );
+    canvas.drawCircle(
+      Offset(0, size.height * 0.25),
+      140,
+      accentGlow,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// قسم فئات البناء الأربع المعتمدة — معروض بشبكة تحريرية بدون إطارات ثقيلة (Frameless 2×2)
@@ -429,10 +491,15 @@ class _FramelessCategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(4),
-      onTap: onTap,
-      child: Column(
+    return BunyanTapScale(
+      pressedScale: 0.974,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(4),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
@@ -473,6 +540,7 @@ class _FramelessCategoryTile extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

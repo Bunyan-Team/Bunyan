@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../data/repositories/yemen_locations_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 
@@ -36,10 +37,10 @@ class PublicProProfileScreen extends StatefulWidget {
 
 class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _headerProgress = ValueNotifier<double>(0.0);
   final YemenLocationsRepository _locationsRepo =
       const YemenLocationsRepository();
 
-  bool _showPinnedHeader = false;
   bool _bioExpanded = false;
 
   @override
@@ -53,14 +54,15 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
     _scrollController
       ..removeListener(_onScroll)
       ..dispose();
+    _headerProgress.dispose();
     super.dispose();
   }
 
   void _onScroll() {
-    final shouldPin = _scrollController.hasClients &&
-        _scrollController.offset >= 96.0;
-    if (shouldPin != _showPinnedHeader) {
-      setState(() => _showPinnedHeader = shouldPin);
+    if (!_scrollController.hasClients) return;
+    final next = ((_scrollController.offset - 40.0) / 80.0).clamp(0.0, 1.0);
+    if ((next - _headerProgress.value).abs() > 0.01) {
+      _headerProgress.value = next;
     }
   }
 
@@ -302,20 +304,26 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                         fit: StackFit.expand,
                                         children: [
                                           if (heroAsset != null)
-                                            Image.asset(
-                                              heroAsset,
-                                              fit: BoxFit.cover,
+                                            Hero(
+                                              tag: 'pro_cover_${pro.id}',
+                                              child: Image.asset(
+                                                heroAsset,
+                                                fit: BoxFit.cover,
+                                              ),
                                             )
                                           else
-                                            const DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  begin: Alignment.topRight,
-                                                  end: Alignment.bottomLeft,
-                                                  colors: [
-                                                    BunyanColors.primary900,
-                                                    BunyanColors.primary700,
-                                                  ],
+                                            Hero(
+                                              tag: 'pro_cover_${pro.id}',
+                                              child: const DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    begin: Alignment.topRight,
+                                                    end: Alignment.bottomLeft,
+                                                    colors: [
+                                                      BunyanColors.primary900,
+                                                      BunyanColors.primary700,
+                                                    ],
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -630,16 +638,21 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        pro.bio,
-                                        maxLines: _bioExpanded ? null : 3,
-                                        overflow: _bioExpanded
-                                            ? TextOverflow.visible
-                                            : TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 13.8,
-                                          height: 1.55,
-                                          color: BunyanColors.inkPrimary,
+                                      AnimatedSize(
+                                        duration: BunyanMotion.fast,
+                                        curve: BunyanMotion.curve,
+                                        alignment: Alignment.topCenter,
+                                        child: Text(
+                                          pro.bio,
+                                          maxLines: _bioExpanded ? null : 3,
+                                          overflow: _bioExpanded
+                                              ? TextOverflow.visible
+                                              : TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 13.8,
+                                            height: 1.55,
+                                            color: BunyanColors.inkPrimary,
+                                          ),
                                         ),
                                       ),
                                       if (pro.bio.length > 125) ...[
@@ -966,65 +979,90 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                   ),
                 ),
 
-                // الشريط العلوي المتقلص: عائم فوق الغلاف في الأعلى، ويتحول لشريط أبيض ثابت باسم المهني عند التمرير (29-287)
+                // الشريط العلوي المتقلص: يتدرج بسلاسة (60fps) فوق الغلاف عند التمرير ليحمل اسم المهني (29-287)
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    decoration: BoxDecoration(
-                      color: _showPinnedHeader
-                          ? BunyanColors.cardBg
-                          : Colors.transparent,
-                      border: _showPinnedHeader
-                          ? const Border(
-                              bottom: BorderSide(color: BunyanColors.border),
-                            )
-                          : null,
-                    ),
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      8,
-                      topPad + 4,
-                      8,
-                      6,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 780),
-                        child: Row(
-                          children: [
-                            _TopBarCircleAction(
-                              buttonKey: const ValueKey<String>(
-                                'pro_profile_back_btn',
-                              ),
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: 'العودة إلى نتائج الدليل',
-                              isPinnedLight: _showPinnedHeader,
-                              onPressed: () => Navigator.of(context).pop(),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: AnimatedOpacity(
-                                duration: const Duration(milliseconds: 180),
-                                opacity: _showPinnedHeader ? 1.0 : 0.0,
-                                child: Text(
-                                  pro.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 15.8,
-                                    fontWeight: FontWeight.w700,
-                                    color: BunyanColors.inkPrimary,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _headerProgress,
+                    builder: (context, progress, _) {
+                      final isPinnedLight = progress >= 0.55;
+                      final bgColor = Color.lerp(
+                        Colors.transparent,
+                        BunyanColors.cardBg,
+                        progress,
+                      )!;
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: bgColor,
+                          border: progress > 0.75
+                              ? Border(
+                                  bottom: BorderSide(
+                                    color: BunyanColors.border.withValues(
+                                      alpha: progress,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          boxShadow: progress > 0.8
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: 0.04 * progress,
+                                    ),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        padding: EdgeInsetsDirectional.fromSTEB(
+                          8,
+                          topPad + 4,
+                          8,
+                          6,
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 780),
+                            child: Row(
+                              children: [
+                                _TopBarCircleAction(
+                                  buttonKey: const ValueKey<String>(
+                                    'pro_profile_back_btn',
+                                  ),
+                                  icon: Icons.arrow_back_rounded,
+                                  tooltip: 'العودة إلى نتائج الدليل',
+                                  isPinnedLight: isPinnedLight,
+                                  onPressed: () => Navigator.of(context).pop(),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Opacity(
+                                    opacity: progress,
+                                    child: Transform.translate(
+                                      offset: Offset(0, (1 - progress) * 6),
+                                      child: Text(
+                                        pro.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 15.8,
+                                          fontWeight: FontWeight.w700,
+                                          color: BunyanColors.inkPrimary,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                                // تُضاف أيقونة المشاركة لاحقاً عند توفر روابط ملفات عامة صالحة للفتح المباشر.
+                              ],
                             ),
-                            // تُضاف أيقونة المشاركة لاحقاً عند توفر روابط ملفات عامة صالحة للفتح المباشر.
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
               ],

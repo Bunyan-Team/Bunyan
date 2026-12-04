@@ -6,6 +6,7 @@ import 'data/repositories/service_requests_repository.dart';
 import 'domain/models/directory_pro_profile.dart';
 import 'domain/models/service_request.dart';
 import 'ui/core/layout/adaptive_shell.dart';
+import 'ui/core/motion/bunyan_motion.dart';
 import 'ui/core/theme/bunyan_colors.dart';
 import 'ui/core/theme/bunyan_spacing.dart';
 import 'ui/core/theme/bunyan_theme.dart';
@@ -132,8 +133,8 @@ class _BunyanAppState extends State<BunyanApp> {
   /// فتح شاشة البحث الشامل («ابحث في بُنيان») ثم الانتقال إلى شاشة الدليل والفلترة عند أي اختيار.
   void _openGlobalSearchScreen() {
     _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideUpModal,
         builder: (searchCtx) => GlobalSearchScreen(
           initialQuery: _directoryViewModel.filter.searchQuery,
           onSearchQuerySelected: (query) {
@@ -178,8 +179,8 @@ class _BunyanAppState extends State<BunyanApp> {
     String? initialDirectorateId,
   }) {
     _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideUpModal,
         builder: (selectCtx) => ServiceSelectionScreen(
           initialCategoryId: initialCategoryId,
           onCategorySelected: (catId) {
@@ -212,8 +213,8 @@ class _BunyanAppState extends State<BunyanApp> {
     String? directorateId,
   }) {
     _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideUpModal,
         builder: (requestCtx) => ServiceRequestScreen(
           session: _session,
           requestsRepository: _requestsRepo,
@@ -287,8 +288,8 @@ class _BunyanAppState extends State<BunyanApp> {
 
   void _pushProSetupScreen(BuildContext parentContext) {
     Navigator.of(parentContext).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideUpModal,
         builder: (setupContext) => ProProfileSetupScreen(
           session: _session,
           onSavedOrSubmitted: () {
@@ -309,8 +310,8 @@ class _BunyanAppState extends State<BunyanApp> {
   }) {
     _session.savePendingIntent(intent);
     _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideUpModal,
         builder: (gatewayContext) => AuthGatewayScreen(
           session: _session,
           onGoogleAccountSelected: (googleEmail, googleName) {
@@ -327,7 +328,8 @@ class _BunyanAppState extends State<BunyanApp> {
               return;
             }
             Navigator.of(gatewayContext).push(
-              MaterialPageRoute<void>(
+              BunyanPageRoute<void>(
+                style: BunyanTransitionStyle.slideDirectional,
                 builder: (usageContext) => UsageSelectionScreen(
                   session: _session,
                   email: googleEmail,
@@ -348,7 +350,8 @@ class _BunyanAppState extends State<BunyanApp> {
           },
           onContinueWithEmail: () {
             Navigator.of(gatewayContext).push(
-              MaterialPageRoute<void>(
+              BunyanPageRoute<void>(
+                style: BunyanTransitionStyle.slideDirectional,
                 builder: (emailContext) => EmailAuthScreen(
                   session: _session,
                   onSignInSuccess: (resolvedIntent) {
@@ -360,7 +363,8 @@ class _BunyanAppState extends State<BunyanApp> {
                   },
                   onSignUpSuccess: (newEmail) {
                     Navigator.of(emailContext).push(
-                      MaterialPageRoute<void>(
+                      BunyanPageRoute<void>(
+                        style: BunyanTransitionStyle.slideDirectional,
                         builder: (usageContext) => UsageSelectionScreen(
                           session: _session,
                           email: newEmail,
@@ -403,8 +407,8 @@ class _BunyanAppState extends State<BunyanApp> {
         (pro.servicesProvided.isNotEmpty ? pro.servicesProvided.first : null);
 
     _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideUpModal,
         builder: (contactCtx) => ContactProScreen(
           pro: pro,
           session: _session,
@@ -456,7 +460,8 @@ class _BunyanAppState extends State<BunyanApp> {
   void _openPublicProProfile(DirectoryProProfile pro) {
     final activeFilter = _directoryViewModel.filter;
     _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
         settings: const RouteSettings(name: _proProfileRouteName),
         builder: (profileContext) => PublicProProfileScreen(
           profile: pro,
@@ -474,7 +479,8 @@ class _BunyanAppState extends State<BunyanApp> {
 
   void _openRequestThread(ServiceRequest req) {
     _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
         builder: (ctx) => RequestDetailsThreadScreen(
           requestId: req.id,
           requestsRepository: _requestsRepo,
@@ -500,6 +506,7 @@ class _BunyanAppState extends State<BunyanApp> {
       title: 'بُنيان للإنشاء والتعمير',
       debugShowCheckedModeBanner: false,
       theme: BunyanTheme.light,
+      scrollBehavior: const BunyanScrollBehavior(),
       locale: const Locale('ar'),
       supportedLocales: const [
         Locale('ar'),
@@ -552,7 +559,23 @@ class _BunyanAppState extends State<BunyanApp> {
                 }
                 setState(() => _selectedTab = tab);
               },
-              body: _buildAuthenticatedOrExploreBody(),
+              body: AnimatedSwitcher(
+                duration: BunyanMotion.fast,
+                switchInCurve: BunyanMotion.curve,
+                switchOutCurve: BunyanMotion.reverseCurve,
+                transitionBuilder: (child, animation) {
+                  return FadeTransition(
+                    opacity: animation,
+                    child: child,
+                  );
+                },
+                child: KeyedSubtree(
+                  key: ValueKey<String>(
+                    'tab_${_selectedTab.name}_dir_$_isShowingDirectoryInExplore',
+                  ),
+                  child: _buildAuthenticatedOrExploreBody(),
+                ),
+              ),
             ),
           );
         },
@@ -616,8 +639,8 @@ class _BunyanAppState extends State<BunyanApp> {
             if (navState == null) return;
             _session.startProProfile();
             navState.push(
-              MaterialPageRoute<void>(
-                fullscreenDialog: true,
+              BunyanPageRoute<void>(
+                style: BunyanTransitionStyle.slideUpModal,
                 builder: (setupContext) => ProProfileSetupScreen(
                   session: _session,
                   onSavedOrSubmitted: () {
