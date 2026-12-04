@@ -4,11 +4,11 @@
 
 ## تشغيل الجزء الحالي (الحسابات والمواقع)
 
-على قاعدة PostgreSQL جديدة، شغّل `01_schema_core_and_pros.sql` لإنشاء `users` و`governorates` و`directorates`، ثم `04_indexes_and_seeders.sql` لتعبئة المحافظات والمديريات. يمكن إعادة تشغيل ملف البيانات الأولية.
+على قاعدة PostgreSQL جديدة، شغّل `01_schema_core_and_pros.sql` لإنشاء `users` و`locations`. لا توجد بيانات أولية مطلوبة ضمن نطاق هذين الجدولين.
 
 ملف `bunyan_users_locations.sql` تفريغ للتصميم السابق؛ استبعده من ترتيب الإنشاء. إذا كانت القاعدة تحتوي على جدول المستخدمين السابق، يلزم ترحيل بياناته والتحقق من البريد والأدوار قبل اعتماد التصميم الجديد.
 
-## الملفات المطلوب بناؤها بالترتيب داخل هذا المجلد (`database/sql/`)
+## خطة المشروع الأوسع وترتيب ملفاتها المقترح داخل هذا المجلد (`database/sql/`)
 1. **`01_schema_core_and_pros.sql`**
    - جداول: `users`, `governorates`, `directorates`, `categories`, `services`, `pro_profiles`, `pro_services`, `pro_service_areas`, `pro_portfolio_albums`, `pro_portfolio_photos`.
    - تضمين قيود `UNIQUE(user_id)` و`CHECK` لتغطية كامل المحافظة مقابل المديريات.
