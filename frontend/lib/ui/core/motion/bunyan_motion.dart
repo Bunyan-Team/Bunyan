@@ -1,22 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+export 'package:animations/animations.dart';
+
 /// منظومة الحركة والانتقالات الموحّدة لتطبيق «بُنيان»:
-/// توازن معماري بين السرعة والنعومة (180ms–300ms) مع احترام كامل لاتجاه الواجهة (RTL).
+/// حركات سريعة، واضحة، ومرنة (180ms–310ms) مع احترام كامل لاتجاه الواجهة (RTL).
 abstract final class BunyanMotion {
   static const Duration fast = Duration(milliseconds: 180);
-  static const Duration medium = Duration(milliseconds: 260);
-  static const Duration modal = Duration(milliseconds: 300);
+  static const Duration medium = Duration(milliseconds: 280);
+  static const Duration modal = Duration(milliseconds: 310);
 
-  static const Curve curve = Curves.easeOutCubic;
+  static const Curve curve = Curves.easeOutQuart;
   static const Curve reverseCurve = Curves.easeInCubic;
 }
 
 /// أنماط الانتقال المعتمدة عبر التطبيق.
 enum BunyanTransitionStyle {
-  /// انزلاق أفقي ناعم يحترم RTL للتعمّق (ملف المهني، المحادثة، خطوات البريد).
+  /// انزلاق أفقي واضح وناعم يحترم RTL للتعمّق (ملف المهني، المحادثة، خطوات البريد).
   slideDirectional,
 
-  /// صعود رشيق من الأسفل مع تلاشي للشاشات المنبثقة (البحث، اختيار الخدمة، المعالج، راسل المهني).
+  /// صعود انسيابي من الأسفل مع تلاشي وتكبير خفيف للشاشات المنبثقة (البحث، اختيار الخدمة، المعالج، راسل المهني).
   slideUpModal,
 
   /// تلاشي وتكبير لطيف للتبديلات السريعة.
@@ -36,7 +40,7 @@ class BunyanPageRoute<T> extends PageRouteBuilder<T> {
           transitionDuration: style == BunyanTransitionStyle.slideUpModal
               ? BunyanMotion.modal
               : BunyanMotion.medium,
-          reverseTransitionDuration: const Duration(milliseconds: 220),
+          reverseTransitionDuration: const Duration(milliseconds: 240),
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -68,9 +72,10 @@ class BunyanPageRoute<T> extends PageRouteBuilder<T> {
     switch (style) {
       case BunyanTransitionStyle.slideUpModal:
         final offsetAnim = Tween<Offset>(
-          begin: const Offset(0, 0.08),
+          begin: const Offset(0, 0.16),
           end: Offset.zero,
         ).animate(curved);
+        final scaleAnim = Tween<double>(begin: 0.98, end: 1.0).animate(curved);
         final fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
           CurvedAnimation(
             parent: animation,
@@ -82,7 +87,10 @@ class BunyanPageRoute<T> extends PageRouteBuilder<T> {
           opacity: fadeAnim,
           child: SlideTransition(
             position: offsetAnim,
-            child: child,
+            child: ScaleTransition(
+              scale: scaleAnim,
+              child: child,
+            ),
           ),
         );
 
@@ -99,7 +107,7 @@ class BunyanPageRoute<T> extends PageRouteBuilder<T> {
       case BunyanTransitionStyle.slideDirectional:
         final isRtl = Directionality.of(context) == TextDirection.rtl;
         final enterOffset = Tween<Offset>(
-          begin: Offset(isRtl ? -0.12 : 0.12, 0),
+          begin: Offset(isRtl ? -0.26 : 0.26, 0),
           end: Offset.zero,
         ).animate(curved);
         final secondaryCurved = CurvedAnimation(
@@ -109,16 +117,16 @@ class BunyanPageRoute<T> extends PageRouteBuilder<T> {
         );
         final exitOffset = Tween<Offset>(
           begin: Offset.zero,
-          end: Offset(isRtl ? 0.04 : -0.04, 0),
+          end: Offset(isRtl ? 0.07 : -0.07, 0),
         ).animate(secondaryCurved);
 
         return SlideTransition(
           position: exitOffset,
           child: FadeTransition(
-            opacity: Tween<double>(begin: 0.25, end: 1.0).animate(
+            opacity: Tween<double>(begin: 0.15, end: 1.0).animate(
               CurvedAnimation(
                 parent: animation,
-                curve: const Interval(0.0, 0.78, curve: Curves.easeOut),
+                curve: const Interval(0.0, 0.76, curve: Curves.easeOut),
                 reverseCurve: Curves.easeIn,
               ),
             ),
@@ -152,6 +160,112 @@ class BunyanPageTransitionsBuilder extends PageTransitionsBuilder {
       animation: animation,
       secondaryAnimation: secondaryAnimation,
       child: child,
+    );
+  }
+}
+
+/// دخول متدرج خفيف للبطاقات والعناصر لمرة واحدة فقط (240ms) لتألق بصري دون أي ثقل.
+class BunyanEntranceItem extends StatefulWidget {
+  const BunyanEntranceItem({
+    required this.child,
+    this.index = 0,
+    super.key,
+  });
+
+  final Widget child;
+  final int index;
+
+  @override
+  State<BunyanEntranceItem> createState() => _BunyanEntranceItemState();
+}
+
+class _BunyanEntranceItemState extends State<BunyanEntranceItem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+  late final Animation<Offset> _slide;
+  Timer? _delayTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+    final curved = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+    _opacity = curved;
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.045),
+      end: Offset.zero,
+    ).animate(curved);
+
+    final delayMs = widget.index.clamp(0, 5) * 30;
+    if (delayMs == 0) {
+      _controller.forward();
+    } else {
+      _delayTimer = Timer(Duration(milliseconds: delayMs), () {
+        if (mounted) _controller.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _delayTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(
+        position: _slide,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// عارض صور أصول محسّن بالذاكرة يحدد `cacheWidth` بدقة حسب العرض الفعلي للجهاز
+/// لمنع فك ضغط الصور الضخمة كاملةً وتفادي أي تقطيع أثناء الانتقالات.
+class BunyanAssetImage extends StatelessWidget {
+  const BunyanAssetImage(
+    this.assetPath, {
+    required this.logicalWidth,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.errorBuilder,
+    super.key,
+  });
+
+  final String assetPath;
+  final double logicalWidth;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final ImageErrorWidgetBuilder? errorBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheW = (logicalWidth * dpr).round().clamp(96, 1080);
+
+    return Image.asset(
+      assetPath,
+      width: width,
+      height: height,
+      fit: fit,
+      cacheWidth: cacheW,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: errorBuilder,
     );
   }
 }

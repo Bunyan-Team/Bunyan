@@ -7,6 +7,7 @@ import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/pro_profile_draft.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/yemen_location.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../auth/view_models/auth_session_controller.dart';
@@ -342,12 +343,21 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                             const SizedBox(height: 7),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(99),
-                              child: LinearProgressIndicator(
-                                value: liveDraft.completionRatio,
-                                minHeight: 5,
-                                backgroundColor: const Color(0xFFE3DFD7),
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  BunyanColors.primary800,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  end: liveDraft.completionRatio,
+                                ),
+                                duration: BunyanMotion.medium,
+                                curve: BunyanMotion.curve,
+                                builder: (context, animatedRatio, _) =>
+                                    LinearProgressIndicator(
+                                  value: animatedRatio,
+                                  minHeight: 5,
+                                  backgroundColor: const Color(0xFFE3DFD7),
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                    BunyanColors.primary800,
+                                  ),
                                 ),
                               ),
                             ),
@@ -428,9 +438,17 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                       ),
 
                       // 3. الخدمات التفصيلية المقدمة (Services Provided Checkboxes في Houzz Pro)
-                      if (availableServices.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        Row(
+                      AnimatedSize(
+                        duration: BunyanMotion.medium,
+                        curve: BunyanMotion.curve,
+                        alignment: Alignment.topCenter,
+                        child: availableServices.isEmpty
+                            ? const SizedBox.shrink()
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SizedBox(height: 16),
+                                  Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const _RequiredLabel(text: 'الخدمات التي تقدّمها'),
@@ -527,7 +545,9 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                             ),
                           ),
                         ),
-                      ],
+                                ],
+                              ),
+                      ),
 
                       const SizedBox(height: 16),
 

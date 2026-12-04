@@ -305,8 +305,14 @@ class _AuthGatewayScreenState extends State<AuthGatewayScreen> {
                                       'assets/images/bunyan_logo.png',
                                       width: logoSize,
                                       height: logoSize,
+                                      cacheWidth: (logoSize *
+                                              MediaQuery.devicePixelRatioOf(
+                                                context,
+                                              ))
+                                          .round()
+                                          .clamp(180, 720),
                                       fit: BoxFit.contain,
-                                      filterQuality: FilterQuality.high,
+                                      filterQuality: FilterQuality.medium,
                                     ),
                                   ),
                                 ),

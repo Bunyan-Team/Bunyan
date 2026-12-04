@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../motion/bunyan_motion.dart';
 import '../theme/bunyan_colors.dart';
 import '../theme/bunyan_typography.dart';
 import 'bunyan_status_badge.dart';
@@ -130,14 +131,27 @@ class _BunyanProCardState extends State<BunyanProCard> {
                             onPageChanged: (idx) =>
                                 setState(() => _activeSlide = idx),
                             itemBuilder: (context, idx) {
-                              final img = Image.asset(
+                              final img = BunyanAssetImage(
                                 slides[idx],
+                                logicalWidth: 380,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, _, _) => _buildFallbackCover(),
                               );
                               if (idx == 0 && widget.heroTag != null) {
                                 return Hero(
                                   tag: widget.heroTag!,
+                                  flightShuttleBuilder: (
+                                    flightContext,
+                                    animation,
+                                    flightDirection,
+                                    fromHeroContext,
+                                    toHeroContext,
+                                  ) {
+                                    return ClipRRect(
+                                      borderRadius: BorderRadius.circular(4),
+                                      child: toHeroContext.widget,
+                                    );
+                                  },
                                   child: img,
                                 );
                               }

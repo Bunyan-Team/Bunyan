@@ -306,8 +306,22 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                           if (heroAsset != null)
                                             Hero(
                                               tag: 'pro_cover_${pro.id}',
-                                              child: Image.asset(
+                                              flightShuttleBuilder: (
+                                                flightContext,
+                                                animation,
+                                                flightDirection,
+                                                fromHeroContext,
+                                                toHeroContext,
+                                              ) {
+                                                return ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                  child: toHeroContext.widget,
+                                                );
+                                              },
+                                              child: BunyanAssetImage(
                                                 heroAsset,
+                                                logicalWidth: 420,
                                                 fit: BoxFit.cover,
                                               ),
                                             )
@@ -1260,7 +1274,11 @@ class _HorizontalProjectAlbumCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.asset(album.photos.first, fit: BoxFit.cover),
+                    BunyanAssetImage(
+                      album.photos.first,
+                      logicalWidth: 170,
+                      fit: BoxFit.cover,
+                    ),
                     Positioned(
                       left: 0,
                       right: 0,

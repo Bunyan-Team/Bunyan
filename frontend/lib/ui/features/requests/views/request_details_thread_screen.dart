@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_request.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/bunyan_status_badge.dart';
@@ -362,10 +363,12 @@ class _RequestDetailsThreadScreenState
                     final msg = req.messages[idx];
                     final isMine =
                         asPro ? msg.isFromPro : !msg.isFromPro;
-                    return Align(
-                      alignment: isMine
-                          ? AlignmentDirectional.centerStart
-                          : AlignmentDirectional.centerEnd,
+                    return BunyanEntranceItem(
+                      index: idx,
+                      child: Align(
+                        alignment: isMine
+                            ? AlignmentDirectional.centerStart
+                            : AlignmentDirectional.centerEnd,
                       child: Container(
                         constraints: const BoxConstraints(maxWidth: 300),
                         margin: const EdgeInsets.only(bottom: 10),
@@ -417,6 +420,7 @@ class _RequestDetailsThreadScreenState
                           ],
                         ),
                       ),
+                    ),
                     );
                   },
                 ),
@@ -454,21 +458,25 @@ class _RequestDetailsThreadScreenState
                           ),
                         ),
                         const SizedBox(width: 8),
-                        FilledButton(
-                          key: const ValueKey<String>('thread_send_btn'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: BunyanColors.primary800,
-                            minimumSize: const Size(48, 46),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4),
+                        BunyanTapScale(
+                          pressedScale: 0.94,
+                          child: FilledButton(
+                            key: const ValueKey<String>('thread_send_btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: BunyanColors.primary800,
+                              minimumSize: const Size(48, 46),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
                             ),
-                          ),
-                          onPressed: _sendReply,
-                          child: const Icon(
-                            Icons.send_rounded,
-                            size: 18,
-                            color: Colors.white,
+                            onPressed: _sendReply,
+                            child: const Icon(
+                              Icons.send_rounded,
+                              size: 18,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ],

@@ -6,6 +6,7 @@ import '../../../../data/repositories/yemen_locations_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/pro_profile_draft.dart';
 import '../../../../domain/models/service_request.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_spacing.dart';
 import '../../../core/theme/bunyan_typography.dart';
@@ -229,21 +230,26 @@ class MyBusinessTabScreen extends StatelessWidget {
                           ),
                         )
                       else
-                        for (final req in incomingRequests) ...[
-                          _IncomingLeadCard(
-                            request: req,
-                            onTap: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (ctx) => RequestDetailsThreadScreen(
-                                    requestId: req.id,
-                                    requestsRepository: requestsRepository,
-                                    session: session,
-                                    activeProProfile: activePro,
+                        for (var i = 0; i < incomingRequests.length; i++) ...[
+                          BunyanEntranceItem(
+                            index: i,
+                            child: _IncomingLeadCard(
+                              request: incomingRequests[i],
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  BunyanPageRoute<void>(
+                                    style: BunyanTransitionStyle.slideDirectional,
+                                    builder: (ctx) =>
+                                        RequestDetailsThreadScreen(
+                                      requestId: incomingRequests[i].id,
+                                      requestsRepository: requestsRepository,
+                                      session: session,
+                                      activeProProfile: activePro,
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
                           ),
                           const SizedBox(height: 10),
                         ],
@@ -410,25 +416,34 @@ class MyBusinessTabScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      const _ProToolPreviewTile(
-                        icon: Icons.inbox_outlined,
-                        title: 'الفرص وطلبات الخدمة',
-                        subtitle:
-                            'استقبال الطلبات الموجهة إليك والطلبات المنشورة في مناطق تغطيتك وتخصصك.',
+                      const BunyanEntranceItem(
+                        index: 0,
+                        child: _ProToolPreviewTile(
+                          icon: Icons.inbox_outlined,
+                          title: 'الفرص وطلبات الخدمة',
+                          subtitle:
+                              'استقبال الطلبات الموجهة إليك والطلبات المنشورة في مناطق تغطيتك وتخصصك.',
+                        ),
                       ),
                       const SizedBox(height: 8),
-                      const _ProToolPreviewTile(
-                        icon: Icons.request_quote_outlined,
-                        title: 'إعداد وتقديم عروض الأسعار',
-                        subtitle:
-                            'تسعير الأعمال (إجمالي أو تفصيلي بالكمية) وتحديد المدة ومراحل التسليم.',
+                      const BunyanEntranceItem(
+                        index: 1,
+                        child: _ProToolPreviewTile(
+                          icon: Icons.request_quote_outlined,
+                          title: 'إعداد وتقديم عروض الأسعار',
+                          subtitle:
+                              'تسعير الأعمال (إجمالي أو تفصيلي بالكمية) وتحديد المدة ومراحل التسليم.',
+                        ),
                       ),
                       const SizedBox(height: 8),
-                      const _ProToolPreviewTile(
-                        icon: Icons.draw_outlined,
-                        title: 'توقيع العقود وإدارة مراحل التنفيذ',
-                        subtitle:
-                            'ربط العرض بصيغة عقدك المعتمدة، التوقيع الإلكتروني، وتحديث نسب الإنجاز.',
+                      const BunyanEntranceItem(
+                        index: 2,
+                        child: _ProToolPreviewTile(
+                          icon: Icons.draw_outlined,
+                          title: 'توقيع العقود وإدارة مراحل التنفيذ',
+                          subtitle:
+                              'ربط العرض بصيغة عقدك المعتمدة، التوقيع الإلكتروني، وتحديث نسب الإنجاز.',
+                        ),
                       ),
                     ],
                   ],

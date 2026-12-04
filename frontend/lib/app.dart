@@ -57,6 +57,7 @@ class _BunyanAppState extends State<BunyanApp> {
 
   BunyanTab _selectedTab = BunyanTab.explore;
   bool _isShowingDirectoryInExplore = false;
+  bool _precachedAssets = false;
 
   @override
   void initState() {
@@ -65,6 +66,19 @@ class _BunyanAppState extends State<BunyanApp> {
     _session = widget.sessionController ?? AuthSessionController();
     _ownsRequestsRepo = widget.requestsRepository == null;
     _requestsRepo = widget.requestsRepository ?? ServiceRequestsRepository();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precachedAssets) return;
+    _precachedAssets = true;
+    for (final cat in _ownerHomeViewModel.categories) {
+      precacheImage(
+        ResizeImage(AssetImage(cat.imageAsset), width: 380),
+        context,
+      );
+    }
   }
 
   @override
@@ -559,20 +573,19 @@ class _BunyanAppState extends State<BunyanApp> {
                 }
                 setState(() => _selectedTab = tab);
               },
-              body: AnimatedSwitcher(
-                duration: BunyanMotion.fast,
-                switchInCurve: BunyanMotion.curve,
-                switchOutCurve: BunyanMotion.reverseCurve,
-                transitionBuilder: (child, animation) {
-                  return FadeTransition(
-                    opacity: animation,
+              body: PageTransitionSwitcher(
+                duration: const Duration(milliseconds: 240),
+                transitionBuilder:
+                    (child, primaryAnimation, secondaryAnimation) {
+                  return FadeThroughTransition(
+                    animation: primaryAnimation,
+                    secondaryAnimation: secondaryAnimation,
+                    fillColor: BunyanColors.scaffoldBg,
                     child: child,
                   );
                 },
                 child: KeyedSubtree(
-                  key: ValueKey<String>(
-                    'tab_${_selectedTab.name}_dir_$_isShowingDirectoryInExplore',
-                  ),
+                  key: ValueKey<BunyanTab>(_selectedTab),
                   child: _buildAuthenticatedOrExploreBody(),
                 ),
               ),
@@ -585,37 +598,55 @@ class _BunyanAppState extends State<BunyanApp> {
 
   Widget _buildAuthenticatedOrExploreBody() {
     return switch (_selectedTab) {
-      BunyanTab.explore => _isShowingDirectoryInExplore
-          ? ProDirectoryScreen(
-              viewModel: _directoryViewModel,
-              onBackToExplore: () {
-                setState(() => _isShowingDirectoryInExplore = false);
-              },
-              onOpenProProfile: _openPublicProProfile,
-              onContactPro: (pro) => _handleContactPro(pro),
-              onStartServiceRequest: ({
-                categoryId,
-                workType,
-                governorateId,
-                directorateId,
-              }) =>
-                  _handleStartPublishedRequest(
-                categoryId: categoryId,
-                workType: workType,
-                governorateId: governorateId,
-                directorateId: directorateId,
-              ),
-            )
-          : OwnerHomeScreen(
-              viewModel: _ownerHomeViewModel,
-              onOpenDirectory: _openGlobalSearchScreen,
-              onCategorySelected: (category) {
-                _directoryViewModel.enterDirectory(categoryId: category.id);
-                setState(() => _isShowingDirectoryInExplore = true);
-              },
-              onRequestService: (workType) =>
-                  _handleStartPublishedRequest(workType: workType),
-            ),
+      BunyanTab.explore => PageTransitionSwitcher(
+          duration: BunyanMotion.medium,
+          reverse: !_isShowingDirectoryInExplore,
+          transitionBuilder: (child, primaryAnimation, secondaryAnimation) {
+            return SharedAxisTransition(
+              animation: primaryAnimation,
+              secondaryAnimation: secondaryAnimation,
+              transitionType: SharedAxisTransitionType.horizontal,
+              fillColor: BunyanColors.scaffoldBg,
+              child: child,
+            );
+          },
+          child: KeyedSubtree(
+            key: ValueKey<bool>(_isShowingDirectoryInExplore),
+            child: _isShowingDirectoryInExplore
+                ? ProDirectoryScreen(
+                    viewModel: _directoryViewModel,
+                    onBackToExplore: () {
+                      setState(() => _isShowingDirectoryInExplore = false);
+                    },
+                    onOpenProProfile: _openPublicProProfile,
+                    onContactPro: (pro) => _handleContactPro(pro),
+                    onStartServiceRequest: ({
+                      categoryId,
+                      workType,
+                      governorateId,
+                      directorateId,
+                    }) =>
+                        _handleStartPublishedRequest(
+                      categoryId: categoryId,
+                      workType: workType,
+                      governorateId: governorateId,
+                      directorateId: directorateId,
+                    ),
+                  )
+                : OwnerHomeScreen(
+                    viewModel: _ownerHomeViewModel,
+                    onOpenDirectory: _openGlobalSearchScreen,
+                    onCategorySelected: (category) {
+                      _directoryViewModel.enterDirectory(
+                        categoryId: category.id,
+                      );
+                      setState(() => _isShowingDirectoryInExplore = true);
+                    },
+                    onRequestService: (workType) =>
+                        _handleStartPublishedRequest(workType: workType),
+                  ),
+          ),
+        ),
       BunyanTab.myProjects => _MyProjectsTabBody(
           session: _session,
           requestsRepository: _requestsRepo,
@@ -731,68 +762,74 @@ class _MyProjectsTabBody extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 if (myRequests.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: const BoxDecoration(
-                              color: BunyanColors.primary50,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.assignment_outlined,
-                              size: 28,
-                              color: BunyanColors.primary800,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'ستجد هنا طلباتك بعد إرسالها',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: BunyanColors.inkPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'ابدأ بإرسال طلب مباشر لمهني اخترته أو أرسل طلباً لتصلك عروض المهنيين المناسبين.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12.8,
-                              height: 1.45,
-                              color: BunyanColors.inkMuted,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            key: const ValueKey<String>(
-                              'empty_projects_request_btn',
-                            ),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(180, 44),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
+                  BunyanEntranceItem(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: const BoxDecoration(
+                                color: BunyanColors.primary50,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.assignment_outlined,
+                                size: 28,
+                                color: BunyanColors.primary800,
                               ),
                             ),
-                            onPressed: onRequestServiceTap,
-                            icon: const Icon(Icons.add_task_rounded, size: 18),
-                            label: const Text('اطلب خدمة'),
-                          ),
-                        ],
+                            const SizedBox(height: 12),
+                            const Text(
+                              'ستجد هنا طلباتك بعد إرسالها',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: BunyanColors.inkPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'ابدأ بإرسال طلب مباشر لمهني اخترته أو أرسل طلباً لتصلك عروض المهنيين المناسبين.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.8,
+                                height: 1.45,
+                                color: BunyanColors.inkMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              key: const ValueKey<String>(
+                                'empty_projects_request_btn',
+                              ),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(180, 44),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                              onPressed: onRequestServiceTap,
+                              icon:
+                                  const Icon(Icons.add_task_rounded, size: 18),
+                              label: const Text('اطلب خدمة'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   )
                 else
-                  for (final req in myRequests) ...[
-                    _OwnerRequestCard(
-                      request: req,
-                      onTap: () => onOpenRequest(req),
+                  for (var i = 0; i < myRequests.length; i++) ...[
+                    BunyanEntranceItem(
+                      index: i,
+                      child: _OwnerRequestCard(
+                        request: myRequests[i],
+                        onTap: () => onOpenRequest(myRequests[i]),
+                      ),
                     ),
                     const SizedBox(height: 10),
                   ],
@@ -963,55 +1000,60 @@ class _MessagesTabBody extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 if (combined.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: const BoxDecoration(
-                              color: BunyanColors.primary50,
-                              shape: BoxShape.circle,
+                  BunyanEntranceItem(
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: const BoxDecoration(
+                                color: BunyanColors.primary50,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.chat_bubble_outline_rounded,
+                                size: 28,
+                                color: BunyanColors.primary800,
+                              ),
                             ),
-                            child: const Icon(
-                              Icons.chat_bubble_outline_rounded,
-                              size: 28,
-                              color: BunyanColors.primary800,
+                            const SizedBox(height: 12),
+                            const Text(
+                              'لا توجد رسائل بعد',
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: BunyanColors.inkPrimary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'لا توجد رسائل بعد',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: BunyanColors.inkPrimary,
+                            const SizedBox(height: 6),
+                            const Text(
+                              'عند مراسلة مهني أو استقبال رد على طلبك، ستفتح المحادثة المرتبطة بالطلب هنا.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.8,
+                                height: 1.45,
+                                color: BunyanColors.inkMuted,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'عند مراسلة مهني أو استقبال رد على طلبك، ستفتح المحادثة المرتبطة بالطلب هنا.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12.8,
-                              height: 1.45,
-                              color: BunyanColors.inkMuted,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   )
                 else
-                  for (final req in combined) ...[
-                    _MessageThreadTile(
-                      request: req,
-                      actingAsPro: req.ownerEmail !=
-                              session.userEmail?.trim().toLowerCase() &&
-                          activeProProfile != null,
-                      onTap: () => onOpenRequest(req),
+                  for (var i = 0; i < combined.length; i++) ...[
+                    BunyanEntranceItem(
+                      index: i,
+                      child: _MessageThreadTile(
+                        request: combined[i],
+                        actingAsPro: combined[i].ownerEmail !=
+                                session.userEmail?.trim().toLowerCase() &&
+                            activeProProfile != null,
+                        onTap: () => onOpenRequest(combined[i]),
+                      ),
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -1157,61 +1199,69 @@ class _AccountOverviewBody extends StatelessWidget {
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 14),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor: BunyanColors.primary800,
-                          child: Text(
-                            fullName.characters.first,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                BunyanEntranceItem(
+                  index: 0,
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor: BunyanColors.primary800,
+                            child: Text(
+                              fullName.characters.first,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                fullName,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              if (email.isNotEmpty) ...[
-                                const SizedBox(height: 2),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  email,
-                                  textDirection: TextDirection.ltr,
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                  fullName,
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium,
                                 ),
-                              ],
-                              if (session.userPhone.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Directionality(
-                                  textDirection: TextDirection.ltr,
-                                  child: Text(
-                                    '${session.userCountryCode} ${session.userPhone}',
+                                if (email.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    email,
+                                    textDirection: TextDirection.ltr,
                                     style:
                                         Theme.of(context).textTheme.bodySmall,
                                   ),
-                                ),
+                                ],
+                                if (session.userPhone.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(
+                                      '${session.userCountryCode} ${session.userPhone}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Card(
-                  child: ListTile(
+                BunyanEntranceItem(
+                  index: 1,
+                  child: Card(
+                    child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 6,
@@ -1249,45 +1299,49 @@ class _AccountOverviewBody extends StatelessWidget {
                       size: 14,
                       color: BunyanColors.inkMuted,
                     ),
-                    onTap: onOpenProSetup,
+                      onTap: onOpenProSetup,
+                    ),
                   ),
                 ),
                 if (email.toLowerCase() != 'mimar@bunyan.ye') ...[
                   const SizedBox(height: 10),
-                  Card(
-                    child: ListTile(
-                      key: const ValueKey<String>(
-                        'switch_to_mimar_pro_demo_tile',
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      leading: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: BunyanColors.verifiedBg,
-                          borderRadius: BorderRadius.circular(8),
+                  BunyanEntranceItem(
+                    index: 2,
+                    child: Card(
+                      child: ListTile(
+                        key: const ValueKey<String>(
+                          'switch_to_mimar_pro_demo_tile',
                         ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.verified_user_rounded,
-                          color: BunyanColors.verifiedInk,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
                         ),
-                      ),
-                      title: const Text(
-                        'تجربة حساب المهني (معمار اليمن)',
-                        style: TextStyle(
-                          fontSize: 13.8,
-                          fontWeight: FontWeight.w700,
+                        leading: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: BunyanColors.verifiedBg,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.verified_user_rounded,
+                            color: BunyanColors.verifiedInk,
+                          ),
                         ),
+                        title: const Text(
+                          'تجربة حساب المهني (معمار اليمن)',
+                          style: TextStyle(
+                            fontSize: 13.8,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'انتقل لحساب المهني المعتمد لاستلام طلبات الملاك والرد عليها في تبويب «أعمالي».',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        onTap: onSwitchToVerifiedProDemo,
                       ),
-                      subtitle: const Text(
-                        'انتقل لحساب المهني المعتمد لاستلام طلبات الملاك والرد عليها في تبويب «أعمالي».',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      onTap: onSwitchToVerifiedProDemo,
                     ),
                   ),
                 ],

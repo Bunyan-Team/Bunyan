@@ -1,5 +1,6 @@
 import '../../domain/models/directory_pro_profile.dart';
 import '../../domain/models/service_category.dart';
+import '../../domain/models/yemen_location.dart';
 import 'yemen_locations_repository.dart';
 
 /// تعريف نوع عمل / مهنة في السوق اليمني مع المسمى الواضح، الشرح العامي، والمرادفات البحثية.
@@ -27,10 +28,122 @@ class _CategoryTaxonomyMeta {
   final List<String> aliases;
 }
 
+class _CachedProSearchIndex {
+  const _CachedProSearchIndex({
+    required this.normName,
+    required this.normCat,
+    required this.normLocations,
+    required this.normAlbums,
+    required this.normBioAndReviews,
+    required this.serviceTexts,
+    required this.allText,
+  });
+
+  final String normName;
+  final String normCat;
+  final String normLocations;
+  final String normAlbums;
+  final String normBioAndReviews;
+  final List<({String title, String primary, String hints})> serviceTexts;
+  final String allText;
+}
+
 /// قاموس وتصنيف المهن والأعمال الإنشائية في اليمن (الفصحى الواضحة + العامية اليمنية الدارجة).
 /// يخدم الرئيسية، الدليل، البحث الحر، الفلاتر، وتجهيز ملف المهني وطلبات الخدمة.
 class YemeniTradesTaxonomy {
   const YemeniTradesTaxonomy._();
+
+  static final Map<String, _CachedProSearchIndex> _searchIndexCache =
+      <String, _CachedProSearchIndex>{};
+
+  static Map<String, Governorate>? _govMapCache;
+  static Map<String, Governorate> get _govMap {
+    return _govMapCache ??= {
+      for (final g in const YemenLocationsRepository().getGovernorates())
+        g.id: g,
+    };
+  }
+
+  static _CachedProSearchIndex _indexForPro(DirectoryProProfile pro) {
+    final existing = _searchIndexCache[pro.id];
+    if (existing != null) return existing;
+
+    final locationNames = <String>[pro.headquarters];
+    final govMap = _govMap;
+    for (final cov in pro.coverages.values) {
+      if (!cov.isNotEmpty) continue;
+      locationNames.add(cov.governorateName);
+      final gov = govMap[cov.governorateId];
+      if (gov != null) {
+        if (cov.coversEntireGovernorate) {
+          for (final d in gov.directorates) {
+            locationNames.add(d.name);
+          }
+        } else {
+          for (final d in gov.directorates) {
+            if (cov.directorateIds.contains(d.id)) {
+              locationNames.add(d.name);
+            }
+          }
+        }
+      }
+    }
+
+    final normName = normalizeArabicSearch(pro.name);
+    final normCat = normalizeArabicSearch(
+      '${pro.categoryTitle} ${getAliasesForCategory(pro.categoryId).join(' ')}',
+    );
+    final normLocations = normalizeArabicSearch(locationNames.join(' '));
+    final normAlbums = normalizeArabicSearch(
+      pro.albums
+          .map((a) => '${a.title} ${a.locationLabel} ${a.workType} ${a.summary}')
+          .join(' '),
+    );
+    final normBioAndReviews = normalizeArabicSearch(
+      '${pro.bio} '
+      '${pro.reviews.map((r) => '${r.projectContext} ${r.comment} ${r.proReply ?? ''}').join(' ')}',
+    );
+
+    final serviceTexts = <({String title, String primary, String hints})>[];
+    for (final srv in pro.servicesProvided) {
+      final entry = findEntryByTitle(srv);
+      final primary = normalizeArabicSearch(
+        '$srv ${entry?.keywords.join(' ') ?? ''}',
+      );
+      final hints = normalizeArabicSearch(entry?.colloquialHint ?? '');
+      serviceTexts.add((title: srv, primary: primary, hints: hints));
+    }
+
+    final everything = StringBuffer()
+      ..write(normName)
+      ..write(' ')
+      ..write(normCat)
+      ..write(' ')
+      ..write(normLocations)
+      ..write(' ')
+      ..write(normAlbums)
+      ..write(' ')
+      ..write(normBioAndReviews);
+    for (final s in serviceTexts) {
+      everything
+        ..write(' ')
+        ..write(s.primary)
+        ..write(' ')
+        ..write(s.hints);
+    }
+
+    final built = _CachedProSearchIndex(
+      normName: normName,
+      normCat: normCat,
+      normLocations: normLocations,
+      normAlbums: normAlbums,
+      normBioAndReviews: normBioAndReviews,
+      serviceTexts: serviceTexts,
+      allText: everything.toString(),
+    );
+    _searchIndexCache[pro.id] = built;
+    return built;
+  }
 
   /// توحيد النص العربي للبحث المتسامح مع اختلاف الهمزات والتاء المربوطة والتشكيل.
   static String normalizeArabicSearch(String input) {
@@ -931,77 +1044,17 @@ class YemeniTradesTaxonomy {
       );
     }
 
-    const locationsRepo = YemenLocationsRepository();
-    final locationNames = <String>[pro.headquarters];
-    final govMap = {
-      for (final g in locationsRepo.getGovernorates()) g.id: g,
-    };
-    for (final cov in pro.coverages.values) {
-      if (!cov.isNotEmpty) continue;
-      locationNames.add(cov.governorateName);
-      final gov = govMap[cov.governorateId];
-      if (gov != null) {
-        if (cov.coversEntireGovernorate) {
-          for (final d in gov.directorates) {
-            locationNames.add(d.name);
-          }
-        } else {
-          for (final d in gov.directorates) {
-            if (cov.directorateIds.contains(d.id)) {
-              locationNames.add(d.name);
-            }
-          }
-        }
-      }
-    }
-
-    final normName = normalizeArabicSearch(pro.name);
-    final normCat = normalizeArabicSearch(
-      '${pro.categoryTitle} ${getAliasesForCategory(pro.categoryId).join(' ')}',
-    );
-    final normLocations = normalizeArabicSearch(locationNames.join(' '));
-    final normAlbums = normalizeArabicSearch(
-      pro.albums
-          .map((a) => '${a.title} ${a.locationLabel} ${a.workType} ${a.summary}')
-          .join(' '),
-    );
-    final normBioAndReviews = normalizeArabicSearch(
-      '${pro.bio} '
-      '${pro.reviews.map((r) => '${r.projectContext} ${r.comment} ${r.proReply ?? ''}').join(' ')}',
-    );
-
-    final serviceTexts = <({String title, String primary, String hints})>[];
-    for (final srv in pro.servicesProvided) {
-      final entry = findEntryByTitle(srv);
-      final primary = normalizeArabicSearch(
-        '$srv ${entry?.keywords.join(' ') ?? ''}',
-      );
-      final hints = normalizeArabicSearch(entry?.colloquialHint ?? '');
-      serviceTexts.add((title: srv, primary: primary, hints: hints));
-    }
-
-    final everything = StringBuffer()
-      ..write(normName)
-      ..write(' ')
-      ..write(normCat)
-      ..write(' ')
-      ..write(normLocations)
-      ..write(' ')
-      ..write(normAlbums)
-      ..write(' ')
-      ..write(normBioAndReviews);
-    for (final s in serviceTexts) {
-      everything
-        ..write(' ')
-        ..write(s.primary)
-        ..write(' ')
-        ..write(s.hints);
-    }
-    final allText = everything.toString();
-
-    if (!_matchesAllTokens(allText, tokens)) {
+    final index = _indexForPro(pro);
+    if (!_matchesAllTokens(index.allText, tokens)) {
       return null;
     }
+
+    final normName = index.normName;
+    final normCat = index.normCat;
+    final normLocations = index.normLocations;
+    final normAlbums = index.normAlbums;
+    final normBioAndReviews = index.normBioAndReviews;
+    final serviceTexts = index.serviceTexts;
 
     var score = 0;
     String? bestServiceMatch;

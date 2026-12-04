@@ -44,6 +44,14 @@ class ProDirectoryViewModel extends ChangeNotifier {
   String? _filterAdjustmentBanner;
   String? get filterAdjustmentBanner => _filterAdjustmentBanner;
 
+  List<RankedDirectoryPro>? _cachedRankedResults;
+
+  @override
+  void notifyListeners() {
+    _cachedRankedResults = null;
+    super.notifyListeners();
+  }
+
   List<ServiceCategory> get categories => _homeRepository.getCategories();
   List<Governorate> get governorates => _locationsRepository.getGovernorates();
 
@@ -262,6 +270,9 @@ class ProDirectoryViewModel extends ChangeNotifier {
 
   /// قائمة المهنيين المؤهلين مرتّبين حسب الملاءمة وفق قواعد الإصدار 03 (الصفحتان 8 و 9).
   List<RankedDirectoryPro> get rankedResults {
+    final cached = _cachedRankedResults;
+    if (cached != null) return cached;
+
     final all = _directoryRepository.getAllProfiles();
     final q = _filter.searchQuery.trim();
     final gov = selectedGovernorate;
@@ -396,7 +407,9 @@ class ProDirectoryViewModel extends ChangeNotifier {
       return b.profile.reviewCount.compareTo(a.profile.reviewCount);
     });
 
-    return matched;
+    final frozen = List<RankedDirectoryPro>.unmodifiable(matched);
+    _cachedRankedResults = frozen;
+    return frozen;
   }
 }
 

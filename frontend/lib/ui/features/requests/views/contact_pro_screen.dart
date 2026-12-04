@@ -8,6 +8,7 @@ import '../../../../data/repositories/yemen_locations_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../../domain/models/yemen_location.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../auth/view_models/auth_session_controller.dart';
@@ -889,8 +890,9 @@ class _ProCircularAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (pro.portfolioAssets.isNotEmpty) {
       return ClipOval(
-        child: Image.asset(
+        child: BunyanAssetImage(
           pro.portfolioAssets.first,
+          logicalWidth: 58,
           width: 54,
           height: 54,
           fit: BoxFit.cover,

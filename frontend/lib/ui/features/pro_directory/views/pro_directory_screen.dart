@@ -570,28 +570,35 @@ class _ProDirectoryScreenState extends State<ProDirectoryScreen> {
                                     final showHqNote = dir != null &&
                                         !pro.headquarters.contains(dir.name);
 
-                                    return BunyanProCard(
-                                      key: ValueKey<String>(
-                                        'pro_card_${pro.id}',
+                                    return RepaintBoundary(
+                                      child: BunyanEntranceItem(
+                                        index: index - 1,
+                                        child: BunyanProCard(
+                                          key: ValueKey<String>(
+                                            'pro_card_${pro.id}',
+                                          ),
+                                          name: pro.name,
+                                          specialty: pro.categoryTitle,
+                                          showSpecialtySubtitle:
+                                              filter.categoryId == null,
+                                          location: item.coverageSummary,
+                                          headquartersNote: showHqNote
+                                              ? pro.headquarters
+                                              : null,
+                                          rating: pro.rating,
+                                          reviewCount: pro.reviewCount,
+                                          merits: item.matchReasons,
+                                          matchExplanation:
+                                              item.matchExplanation,
+                                          portfolioAssets: pro.portfolioAssets,
+                                          isVerified: pro.isVerified,
+                                          heroTag: 'pro_cover_${pro.id}',
+                                          onTap: () =>
+                                              widget.onOpenProProfile(pro),
+                                          onContactPressed: () =>
+                                              widget.onContactPro(pro),
+                                        ),
                                       ),
-                                      name: pro.name,
-                                      specialty: pro.categoryTitle,
-                                      showSpecialtySubtitle:
-                                          filter.categoryId == null,
-                                      location: item.coverageSummary,
-                                      headquartersNote: showHqNote
-                                          ? pro.headquarters
-                                          : null,
-                                      rating: pro.rating,
-                                      reviewCount: pro.reviewCount,
-                                      merits: item.matchReasons,
-                                      matchExplanation: item.matchExplanation,
-                                      portfolioAssets: pro.portfolioAssets,
-                                      isVerified: pro.isVerified,
-                                      heroTag: 'pro_cover_${pro.id}',
-                                      onTap: () => widget.onOpenProProfile(pro),
-                                      onContactPressed: () =>
-                                          widget.onContactPro(pro),
                                     );
                                   },
                                 ),

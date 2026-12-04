@@ -513,8 +513,9 @@ class _FramelessCategoryTile extends StatelessWidget {
               ),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Image.asset(
+            child: BunyanAssetImage(
               category.imageAsset,
+              logicalWidth: 190,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => const ColoredBox(
                 color: BunyanColors.subtleBg,

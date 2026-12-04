@@ -80,6 +80,25 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
   ServiceRequest? _createdRequest;
   List<({DirectoryProProfile pro, int score, String reason})>
       _recommendedPros = const [];
+  String? _cachedMatchKey;
+  int _cachedMatchCount = 0;
+
+  int _computeMatchCount(Governorate gov, Directorate? dir) {
+    final key = '$_categoryId|$_workType|${gov.id}|${dir?.id}';
+    if (_cachedMatchKey == key) return _cachedMatchCount;
+    _cachedMatchKey = key;
+    _cachedMatchCount = widget.requestsRepository
+        .rankRecommendedPros(
+          categoryId: _categoryId,
+          workType: _workType,
+          governorateId: gov.id,
+          directorateId: dir?.id,
+          directorateName: dir?.name,
+          governorateName: gov.name,
+        )
+        .length;
+    return _cachedMatchCount;
+  }
 
   @override
   void initState() {
@@ -410,16 +429,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
   Widget _buildWizardScaffold(BuildContext context) {
     final gov = _selectedGovernorate;
     final dir = _selectedDirectorate;
-    final matchCount = widget.requestsRepository
-        .rankRecommendedPros(
-          categoryId: _categoryId,
-          workType: _workType,
-          governorateId: gov.id,
-          directorateId: dir?.id,
-          directorateName: dir?.name,
-          governorateName: gov.name,
-        )
-        .length;
+    final matchCount = _computeMatchCount(gov, dir);
     final logicalStep = _needsServiceStep ? _step - 1 : _step;
     final appBarTitle =
         (_needsServiceStep && _step == 1) ? _selectedCategory.title : _workType;
@@ -522,42 +532,24 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
                           ),
                         ),
                       ],
-                      AnimatedSwitcher(
-                        duration: BunyanMotion.medium,
-                        switchInCurve: BunyanMotion.curve,
-                        switchOutCurve: BunyanMotion.reverseCurve,
-                        layoutBuilder: (currentChild, previousChildren) {
-                          return Stack(
-                            alignment: Alignment.topCenter,
-                            children: [
-                              ...previousChildren,
-                              ?currentChild,
-                            ],
-                          );
-                        },
-                        transitionBuilder: (child, animation) {
-                          final isIncoming =
-                              child.key == ValueKey<int>(logicalStep);
-                          final curved = CurvedAnimation(
-                            parent: animation,
-                            curve: BunyanMotion.curve,
-                            reverseCurve: BunyanMotion.reverseCurve,
-                          );
-                          final isRtl =
-                              Directionality.of(context) == TextDirection.rtl;
-                          final dirSign = _movingForward ? 1.0 : -1.0;
-                          final beginOffset = isIncoming
-                              ? Offset((isRtl ? -0.10 : 0.10) * dirSign, 0)
-                              : Offset((isRtl ? 0.06 : -0.06) * dirSign, 0);
-                          return FadeTransition(
-                            opacity: curved,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: beginOffset,
-                                end: Offset.zero,
-                              ).animate(curved),
-                              child: child,
-                            ),
+                      PageTransitionSwitcher(
+                        duration: const Duration(milliseconds: 270),
+                        reverse: !_movingForward,
+                        layoutBuilder: (entries) => Stack(
+                          alignment: Alignment.topCenter,
+                          children: entries,
+                        ),
+                        transitionBuilder: (
+                          child,
+                          primaryAnimation,
+                          secondaryAnimation,
+                        ) {
+                          return SharedAxisTransition(
+                            animation: primaryAnimation,
+                            secondaryAnimation: secondaryAnimation,
+                            transitionType: SharedAxisTransitionType.horizontal,
+                            fillColor: Colors.white,
+                            child: child,
                           );
                         },
                         child: KeyedSubtree(
@@ -1251,71 +1243,86 @@ class _RecommendationResultsView extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                for (final rec in recommendedPros) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 24,
-                            backgroundColor: BunyanColors.primary50,
-                            backgroundImage: rec.pro.portfolioAssets.isNotEmpty
-                                ? AssetImage(rec.pro.portfolioAssets.first)
-                                : null,
-                            child: rec.pro.portfolioAssets.isEmpty
-                                ? const Icon(
-                                    Icons.engineering_rounded,
-                                    color: BunyanColors.primary800,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  rec.pro.name,
-                                  style: const TextStyle(
-                                    fontSize: 14.0,
-                                    fontWeight: FontWeight.w700,
-                                    color: BunyanColors.inkPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  rec.reason,
-                                  style: const TextStyle(
-                                    fontSize: 12.0,
-                                    color: BunyanColors.primary800,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                if (rec.pro.rating != null) ...[
-                                  const SizedBox(height: 3),
+                for (var i = 0; i < recommendedPros.length; i++) ...[
+                  BunyanEntranceItem(
+                    index: i,
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            ClipOval(
+                              child: Container(
+                                width: 48,
+                                height: 48,
+                                color: BunyanColors.primary50,
+                                child: recommendedPros[i]
+                                        .pro
+                                        .portfolioAssets
+                                        .isNotEmpty
+                                    ? BunyanAssetImage(
+                                        recommendedPros[i]
+                                            .pro
+                                            .portfolioAssets
+                                            .first,
+                                        logicalWidth: 52,
+                                        width: 48,
+                                        height: 48,
+                                      )
+                                    : const Icon(
+                                        Icons.engineering_rounded,
+                                        color: BunyanColors.primary800,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   Text(
-                                    '★ ${rec.pro.rating!.toStringAsFixed(1)} (${rec.pro.reviewCount} تقييم) • ${rec.pro.completedProjectsCount} مشروعاً',
+                                    recommendedPros[i].pro.name,
                                     style: const TextStyle(
-                                      fontSize: 11.8,
-                                      color: BunyanColors.inkMuted,
-                                      fontFeatures:
-                                          BunyanTypography.tabularNums,
+                                      fontSize: 14.0,
+                                      fontWeight: FontWeight.w700,
+                                      color: BunyanColors.inkPrimary,
                                     ),
                                   ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    recommendedPros[i].reason,
+                                    style: const TextStyle(
+                                      fontSize: 12.0,
+                                      color: BunyanColors.primary800,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (recommendedPros[i].pro.rating != null) ...[
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      '★ ${recommendedPros[i].pro.rating!.toStringAsFixed(1)} (${recommendedPros[i].pro.reviewCount} تقييم) • ${recommendedPros[i].pro.completedProjectsCount} مشروعاً',
+                                      style: const TextStyle(
+                                        fontSize: 11.8,
+                                        color: BunyanColors.inkMuted,
+                                        fontFeatures:
+                                            BunyanTypography.tabularNums,
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            key: ValueKey<String>(
-                              'rec_contact_pro_${rec.pro.id}',
+                            const SizedBox(width: 8),
+                            OutlinedButton(
+                              key: ValueKey<String>(
+                                'rec_contact_pro_${recommendedPros[i].pro.id}',
+                              ),
+                              onPressed: () =>
+                                  onContactPro(recommendedPros[i].pro),
+                              child: const Text('راسل'),
                             ),
-                            onPressed: () => onContactPro(rec.pro),
-                            child: const Text('راسل'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

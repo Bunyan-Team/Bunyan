@@ -4,6 +4,7 @@ import '../../../../data/repositories/pro_directory_repository.dart';
 import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/service_category.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 
@@ -44,6 +45,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   final ProDirectoryRepository _directoryRepo = const ProDirectoryRepository();
   late final TextEditingController _controller;
+  final FocusNode _searchFocusNode = FocusNode();
+  bool _focusScheduled = false;
 
   @override
   void initState() {
@@ -52,8 +55,31 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_focusScheduled) return;
+    _focusScheduled = true;
+    final routeAnim = ModalRoute.of(context)?.animation;
+    if (routeAnim == null || routeAnim.status == AnimationStatus.completed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocusNode.requestFocus();
+      });
+    } else {
+      void listener(AnimationStatus status) {
+        if (status == AnimationStatus.completed) {
+          routeAnim.removeStatusListener(listener);
+          if (mounted) _searchFocusNode.requestFocus();
+        }
+      }
+
+      routeAnim.addStatusListener(listener);
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
   }
 
@@ -116,7 +142,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           child: TextField(
             key: const ValueKey<String>('global_bunyan_search_input'),
             controller: _controller,
-            autofocus: true,
+            focusNode: _searchFocusNode,
             textInputAction: TextInputAction.search,
             onChanged: (_) => setState(() {}),
             onSubmitted: (val) {
@@ -187,51 +213,56 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
-            children: [
-              if (query.isEmpty) ...[
-                const Text(
-                  'أشهر المهن والخدمات في اليمن',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.inkPrimary,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _popularQueries.map((term) {
-                    return ActionChip(
-                      label: Text(term),
-                      onPressed: () => widget.onSearchQuerySelected(term),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 22),
-                const Text(
-                  'تصفح حسب الفئة والفلترة',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.inkPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (final cat in categories) ...[
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: Image.asset(
-                        cat.imageAsset,
-                        width: 44,
-                        height: 44,
-                        fit: BoxFit.cover,
-                      ),
+          child: AnimatedSwitcher(
+            duration: BunyanMotion.fast,
+            switchInCurve: BunyanMotion.curve,
+            switchOutCurve: BunyanMotion.reverseCurve,
+            child: ListView(
+              key: ValueKey<bool>(query.isEmpty),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+              children: [
+                if (query.isEmpty) ...[
+                  const Text(
+                    'أشهر المهن والخدمات في اليمن',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: BunyanColors.inkPrimary,
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _popularQueries.map((term) {
+                      return ActionChip(
+                        label: Text(term),
+                        onPressed: () => widget.onSearchQuerySelected(term),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 22),
+                  const Text(
+                    'تصفح حسب الفئة والفلترة',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: BunyanColors.inkPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final cat in categories) ...[
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: BunyanAssetImage(
+                          cat.imageAsset,
+                          logicalWidth: 48,
+                          width: 44,
+                          height: 44,
+                        ),
+                      ),
                     title: Text(
                       cat.title,
                       style: const TextStyle(
@@ -356,18 +387,23 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         'global_search_pro_${hit.pro.id}',
                       ),
                       contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                      leading: CircleAvatar(
-                        radius: 22,
-                        backgroundColor: BunyanColors.primary50,
-                        backgroundImage: hit.pro.portfolioAssets.isNotEmpty
-                            ? AssetImage(hit.pro.portfolioAssets.first)
-                            : null,
-                        child: hit.pro.portfolioAssets.isEmpty
-                            ? const Icon(
-                                Icons.person_outline_rounded,
-                                color: BunyanColors.primary800,
-                              )
-                            : null,
+                      leading: ClipOval(
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          color: BunyanColors.primary50,
+                          child: hit.pro.portfolioAssets.isNotEmpty
+                              ? BunyanAssetImage(
+                                  hit.pro.portfolioAssets.first,
+                                  logicalWidth: 48,
+                                  width: 44,
+                                  height: 44,
+                                )
+                              : const Icon(
+                                  Icons.person_outline_rounded,
+                                  color: BunyanColors.primary800,
+                                ),
+                        ),
                       ),
                       title: Text(
                         hit.pro.name,
@@ -447,6 +483,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
               ],
             ],
           ),
+        ),
         ),
       ),
     );
