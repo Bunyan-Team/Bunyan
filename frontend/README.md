@@ -3,6 +3,7 @@
 - **المسؤول:** `@Ali778673009` (**Issue `#3`**)
 - **الفرع المخصّص:** `frontend`
 - **النطاق:** جميع واجهات تطبيق المالك والمهني (`01–14`) + **الشاشة `15`: لوحة تحكم مدير النظام بـ `Flutter Web`**.
+- **دليل ربط المصادقة مع Laravel (`Sanctum`):** [`../docs/AUTH_LARAVEL_API_GUIDE.md`](../docs/AUTH_LARAVEL_API_GUIDE.md) (ملفات شاشات الدخول وإنشاء الحساب في [`lib/ui/features/auth/`](./lib/ui/features/auth/))
 - **المرجع التحليلي:** [`../docs/UI_UX_ANALYSIS_AND_AUDIT.md`](../docs/UI_UX_ANALYSIS_AND_AUDIT.md) و[`../docs/bunyan_design_catalog.html`](../docs/bunyan_design_catalog.html)
 
 ## التقدم الحالي في الشاشات (`01–07` مكتملة ومفحوصة ✅)
