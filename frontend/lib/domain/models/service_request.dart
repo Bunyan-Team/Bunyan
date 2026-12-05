@@ -19,6 +19,8 @@ class RequestMessage {
     required this.isFromPro,
     required this.text,
     required this.createdAt,
+    this.attachmentName,
+    this.isSystemScopeNotice = false,
     this.isReadByOwner = false,
     this.isReadByPro = false,
   });
@@ -29,10 +31,14 @@ class RequestMessage {
   final bool isFromPro;
   final String text;
   final DateTime createdAt;
+  final String? attachmentName;
+  final bool isSystemScopeNotice;
   final bool isReadByOwner;
   final bool isReadByPro;
 
   RequestMessage copyWith({
+    String? attachmentName,
+    bool? isSystemScopeNotice,
     bool? isReadByOwner,
     bool? isReadByPro,
   }) {
@@ -43,6 +49,8 @@ class RequestMessage {
       isFromPro: isFromPro,
       text: text,
       createdAt: createdAt,
+      attachmentName: attachmentName ?? this.attachmentName,
+      isSystemScopeNotice: isSystemScopeNotice ?? this.isSystemScopeNotice,
       isReadByOwner: isReadByOwner ?? this.isReadByOwner,
       isReadByPro: isReadByPro ?? this.isReadByPro,
     );
@@ -55,6 +63,8 @@ class RequestMessage {
         'isFromPro': isFromPro,
         'text': text,
         'createdAt': createdAt.toIso8601String(),
+        'attachmentName': attachmentName,
+        'isSystemScopeNotice': isSystemScopeNotice,
         'isReadByOwner': isReadByOwner,
         'isReadByPro': isReadByPro,
       };
@@ -68,6 +78,8 @@ class RequestMessage {
       text: json['text'] as String? ?? '',
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
+      attachmentName: json['attachmentName'] as String?,
+      isSystemScopeNotice: json['isSystemScopeNotice'] as bool? ?? false,
       isReadByOwner: json['isReadByOwner'] as bool? ?? false,
       isReadByPro: json['isReadByPro'] as bool? ?? false,
     );
@@ -93,6 +105,8 @@ class ServiceRequest {
     this.quickSpecs = const <String>[],
     required this.description,
     this.attachmentName,
+    this.scopeVersion = 1,
+    this.scopeHistory = const <String>[],
     required this.visibility,
     this.targetProId,
     this.targetProName,
@@ -117,6 +131,8 @@ class ServiceRequest {
   final List<String> quickSpecs;
   final String description;
   final String? attachmentName;
+  final int scopeVersion;
+  final List<String> scopeHistory;
   final ServiceRequestVisibility visibility;
   final String? targetProId;
   final String? targetProName;
@@ -140,6 +156,9 @@ class ServiceRequest {
     ServiceRequestVisibility? visibility,
     ServiceRequestStatus? status,
     List<RequestMessage>? messages,
+    String? attachmentName,
+    int? scopeVersion,
+    List<String>? scopeHistory,
   }) {
     return ServiceRequest(
       id: id,
@@ -157,7 +176,9 @@ class ServiceRequest {
       neighborhoodNote: neighborhoodNote,
       quickSpecs: quickSpecs,
       description: description,
-      attachmentName: attachmentName,
+      attachmentName: attachmentName ?? this.attachmentName,
+      scopeVersion: scopeVersion ?? this.scopeVersion,
+      scopeHistory: scopeHistory ?? this.scopeHistory,
       visibility: visibility ?? this.visibility,
       targetProId: targetProId,
       targetProName: targetProName,
@@ -184,6 +205,8 @@ class ServiceRequest {
         'quickSpecs': quickSpecs,
         'description': description,
         'attachmentName': attachmentName,
+        'scopeVersion': scopeVersion,
+        'scopeHistory': scopeHistory,
         'visibility': visibility.name,
         'targetProId': targetProId,
         'targetProName': targetProName,
@@ -196,6 +219,7 @@ class ServiceRequest {
     final visName = json['visibility'] as String? ?? 'direct';
     final statusName = json['status'] as String? ?? 'awaitingProReply';
     final rawSpecs = json['quickSpecs'] as List<dynamic>? ?? const [];
+    final rawHistory = json['scopeHistory'] as List<dynamic>? ?? const [];
     final rawMsgs = json['messages'] as List<dynamic>? ?? const [];
     return ServiceRequest(
       id: json['id'] as String? ?? '',
@@ -214,6 +238,8 @@ class ServiceRequest {
       quickSpecs: rawSpecs.map((e) => e.toString()).toList(),
       description: json['description'] as String? ?? '',
       attachmentName: json['attachmentName'] as String?,
+      scopeVersion: (json['scopeVersion'] as num?)?.toInt() ?? 1,
+      scopeHistory: rawHistory.map((e) => e.toString()).toList(),
       visibility: ServiceRequestVisibility.values.firstWhere(
         (v) => v.name == visName,
         orElse: () => ServiceRequestVisibility.direct,

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../../data/repositories/pro_directory_repository.dart';
+import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/pro_profile_draft.dart';
 import '../../../../domain/models/yemen_location.dart';
 import '../../../core/layout/adaptive_shell.dart';
@@ -104,6 +106,10 @@ class _SavedAccountRecord {
           'categoryTitle': proDraft.categoryTitle,
           'selectedServices': proDraft.selectedServices.toList(),
           'businessPhone': proDraft.businessPhone,
+          'headquarters': proDraft.headquarters,
+          'yearsExperience': proDraft.yearsExperience,
+          'bio': proDraft.bio,
+          'albums': proDraft.albums.map((a) => a.toJson()).toList(),
           'identityDocumentName': proDraft.identityDocumentName,
           'contractTemplateName': proDraft.contractTemplateName,
           'coverages': proDraft.coverages.map(
@@ -137,6 +143,11 @@ class _SavedAccountRecord {
       }
     }
 
+    final parsedAlbums = (rawDraft['albums'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ProPortfolioAlbum.fromJson)
+        .toList();
+
     final parsedDraft = ProProfileDraft(
       businessName: rawDraft['businessName'] as String? ?? '',
       categoryId: rawDraft['categoryId'] as String?,
@@ -147,6 +158,13 @@ class _SavedAccountRecord {
               .toSet(),
       businessPhone: rawDraft['businessPhone'] as String? ?? '',
       coverages: covMap,
+      headquarters:
+          (rawDraft['headquarters'] as String?)?.trim().isNotEmpty == true
+              ? (rawDraft['headquarters'] as String).trim()
+              : 'أمانة العاصمة',
+      yearsExperience: (rawDraft['yearsExperience'] as num?)?.toInt() ?? 5,
+      bio: rawDraft['bio'] as String? ?? '',
+      albums: parsedAlbums,
       identityDocumentName: rawDraft['identityDocumentName'] as String?,
       contractTemplateName: rawDraft['contractTemplateName'] as String?,
     );
@@ -216,8 +234,15 @@ class AuthSessionController extends ChangeNotifier {
   PendingAuthIntent? get pendingIntent => _pendingIntent;
 
   void _seedBuiltInAccounts() {
-    // حساب مهني موثّق جاهز للتجربة والاختبار المتكامل بين المالك والمهني
-    _accounts['mimar@bunyan.ye'] = const _SavedAccountRecord(
+    DirectoryProProfile? mimarPro;
+    for (final p in const ProDirectoryRepository().getAllProfiles()) {
+      if (p.id == 'pro_mimar_yemen') {
+        mimarPro = p;
+        break;
+      }
+    }
+    // حساب مهني معتمد جاهز للتجربة والاختبار المتكامل بين المالك والمهني
+    _accounts['mimar@bunyan.ye'] = _SavedAccountRecord(
       email: 'mimar@bunyan.ye',
       fullName: 'مكتب معمار اليمن للاستشارات الهندسية',
       countryCode: '+967',
@@ -228,19 +253,26 @@ class AuthSessionController extends ChangeNotifier {
         businessName: 'مكتب معمار اليمن للاستشارات الهندسية',
         categoryId: 'engineering',
         categoryTitle: 'مهندسون ومكاتب هندسية',
-        selectedServices: {
-          'تصميم خرائط ومخططات معمارية وإنشائية',
-          'إشراف هندسي ومتابعة البناء في الموقع',
-          'حصر كميات وحساب تكلفة البناء',
-        },
+        selectedServices: mimarPro?.servicesProvided.toSet() ??
+            const {
+              'تصميم خرائط ومخططات معمارية وإنشائية',
+              'إشراف هندسي ومتابعة البناء في الموقع',
+              'حصر كميات وحساب تكلفة البناء',
+            },
         businessPhone: '771122334',
-        coverages: {
-          'amanat_alasimah': GovernorateCoverage(
-            governorateId: 'amanat_alasimah',
-            governorateName: 'أمانة العاصمة',
-            coversEntireGovernorate: true,
-          ),
-        },
+        coverages: mimarPro?.coverages ??
+            const {
+              'amanat_alasimah': GovernorateCoverage(
+                governorateId: 'amanat_alasimah',
+                governorateName: 'أمانة العاصمة',
+                coversEntireGovernorate: true,
+              ),
+            },
+        headquarters:
+            mimarPro?.headquarters ?? 'أمانة العاصمة — حدة (السبعين)',
+        yearsExperience: mimarPro?.yearsExperience ?? 12,
+        bio: mimarPro?.bio ?? '',
+        albums: mimarPro?.albums ?? const [],
         identityDocumentName: 'رخصة_مكتب_معمار_اليمن.pdf',
         contractTemplateName: 'عقد_الاستشارات_المعتمد.pdf',
       ),
@@ -438,6 +470,86 @@ class AuthSessionController extends ChangeNotifier {
     _adminReviewNote = null;
     _syncActiveRecord();
     notifyListeners();
+  }
+
+  /// استخراج ملف المهني الفعّال مع دمج تعديلات النبذة والخبرة والمقر والألبومات من المسودة.
+  DirectoryProProfile? resolveActiveProProfile([
+    ProDirectoryRepository directoryRepo = const ProDirectoryRepository(),
+  ]) {
+    if (_proProfileState != ProProfileState.verified) return null;
+
+    DirectoryProProfile? linked;
+    if (_linkedDirectoryProId != null) {
+      for (final p in directoryRepo.getAllProfiles()) {
+        if (p.id == _linkedDirectoryProId) {
+          linked = p;
+          break;
+        }
+      }
+    }
+
+    final draft = _proDraft;
+    final effectiveAlbums = draft.albums.isNotEmpty
+        ? draft.albums
+        : (linked?.albums ?? const <ProPortfolioAlbum>[]);
+    final derivedAssets = <String>{
+      for (final album in effectiveAlbums) ...album.photos,
+      ...?linked?.portfolioAssets,
+    }.toList();
+
+    if (linked != null) {
+      return DirectoryProProfile(
+        id: linked.id,
+        name: draft.businessName.trim().isNotEmpty
+            ? draft.businessName.trim()
+            : linked.name,
+        categoryId: draft.categoryId ?? linked.categoryId,
+        categoryTitle: (draft.categoryTitle?.trim().isNotEmpty ?? false)
+            ? draft.categoryTitle!.trim()
+            : linked.categoryTitle,
+        servicesProvided: draft.selectedServices.isNotEmpty
+            ? draft.selectedServices.toList()
+            : linked.servicesProvided,
+        headquarters: draft.headquarters.trim().isNotEmpty
+            ? draft.headquarters.trim()
+            : linked.headquarters,
+        coverages:
+            draft.coverages.isNotEmpty ? draft.coverages : linked.coverages,
+        portfolioAssets: derivedAssets,
+        yearsExperience: draft.yearsExperience > 0
+            ? draft.yearsExperience
+            : linked.yearsExperience,
+        completedProjectsCount: linked.completedProjectsCount,
+        bio: draft.bio.trim().isNotEmpty ? draft.bio.trim() : linked.bio,
+        foundedYear: linked.foundedYear,
+        albums: effectiveAlbums,
+        reviews: linked.reviews,
+        isVerified: true,
+        rating: linked.rating,
+        reviewCount: linked.reviewCount,
+      );
+    }
+
+    if (draft.categoryId == null) return null;
+    return DirectoryProProfile(
+      id: 'pro_custom_${_userEmail ?? 'user'}',
+      name: draft.businessName.trim().isNotEmpty
+          ? draft.businessName.trim()
+          : (_userFullName ?? 'مهني بُنيان'),
+      categoryId: draft.categoryId!,
+      categoryTitle: draft.categoryTitle ?? '',
+      servicesProvided: draft.selectedServices.toList(),
+      headquarters: draft.headquarters.trim().isNotEmpty
+          ? draft.headquarters.trim()
+          : 'أمانة العاصمة',
+      coverages: draft.coverages,
+      portfolioAssets: derivedAssets,
+      yearsExperience: draft.yearsExperience,
+      completedProjectsCount: 0,
+      bio: draft.bio.trim(),
+      albums: effectiveAlbums,
+      isVerified: true,
+    );
   }
 
   /// تسجيل ملاحظة إدارية تطلب من المهني استكمال وثيقة أو بيان قبل الاعتماد.

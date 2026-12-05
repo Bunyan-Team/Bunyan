@@ -102,29 +102,8 @@ class _BunyanAppState extends State<BunyanApp> {
     return null;
   }
 
-  DirectoryProProfile? get _activeVerifiedPro {
-    if (_session.proProfileState != ProProfileState.verified) return null;
-    final linked = _findProById(_session.linkedDirectoryProId);
-    if (linked != null) return linked;
-    final draft = _session.proDraft;
-    if (draft.categoryId == null) return null;
-    return DirectoryProProfile(
-      id: 'pro_custom_${_session.userEmail ?? 'user'}',
-      name: draft.businessName.isNotEmpty
-          ? draft.businessName
-          : (_session.userFullName ?? 'مهني بُنيان'),
-      categoryId: draft.categoryId!,
-      categoryTitle: draft.categoryTitle ?? '',
-      servicesProvided: draft.selectedServices.toList(),
-      headquarters: 'أمانة العاصمة',
-      coverages: draft.coverages,
-      portfolioAssets: const [],
-      yearsExperience: 5,
-      completedProjectsCount: 0,
-      bio: '',
-      isVerified: true,
-    );
-  }
+  DirectoryProProfile? get _activeVerifiedPro =>
+      _session.resolveActiveProProfile(_directoryRepo);
 
   void _showAuthenticatedFeedback(String message) {
     final ctx = _navigatorKey.currentContext;

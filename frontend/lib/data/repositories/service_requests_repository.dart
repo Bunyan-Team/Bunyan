@@ -153,9 +153,14 @@ class ServiceRequestsRepository extends ChangeNotifier {
     required String senderName,
     required bool isFromPro,
     required String text,
+    String? attachmentName,
   }) {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
+    final cleanAttachment =
+        (attachmentName != null && attachmentName.trim().isNotEmpty)
+            ? attachmentName.trim()
+            : null;
+    if (trimmed.isEmpty && cleanAttachment == null) return;
     final idx = _requests.indexWhere((r) => r.id == requestId);
     if (idx == -1) return;
 
@@ -165,8 +170,9 @@ class ServiceRequestsRepository extends ChangeNotifier {
       senderEmail: senderEmail.trim().toLowerCase(),
       senderName: senderName.trim(),
       isFromPro: isFromPro,
-      text: trimmed,
+      text: trimmed.isNotEmpty ? trimmed : 'مرفق: $cleanAttachment',
       createdAt: DateTime.now(),
+      attachmentName: cleanAttachment,
       isReadByOwner: !isFromPro,
       isReadByPro: isFromPro,
     );
@@ -177,6 +183,111 @@ class ServiceRequestsRepository extends ChangeNotifier {
     );
     _saveToDisk();
     notifyListeners();
+  }
+
+  /// توسيع وتحديث نطاق الطلب من طرف المالك (يزيد scopeVersion ويرسل إشعاراً زمنياً في المحادثة).
+  void updateRequestScope({
+    required String requestId,
+    required String ownerEmail,
+    required String ownerName,
+    required String clarificationNote,
+    String? newAttachmentName,
+  }) {
+    final cleanNote = clarificationNote.trim();
+    if (cleanNote.isEmpty) return;
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+
+    final current = _requests[idx];
+    final nextVersion = current.scopeVersion + 1;
+    final cleanAttachment =
+        (newAttachmentName != null && newAttachmentName.trim().isNotEmpty)
+            ? newAttachmentName.trim()
+            : null;
+
+    final systemMsg = RequestMessage(
+      id: 'msg_${requestId}_scope_$nextVersion',
+      senderEmail: ownerEmail.trim().toLowerCase(),
+      senderName: ownerName.trim(),
+      isFromPro: false,
+      text: 'تم تحديث نطاق الطلب إلى الإصدار #$nextVersion: $cleanNote',
+      createdAt: DateTime.now(),
+      attachmentName: cleanAttachment,
+      isSystemScopeNotice: true,
+      isReadByOwner: true,
+      isReadByPro: false,
+    );
+
+    _requests[idx] = current.copyWith(
+      scopeVersion: nextVersion,
+      scopeHistory: [...current.scopeHistory, cleanNote],
+      attachmentName: cleanAttachment ?? current.attachmentName,
+      messages: [...current.messages, systemMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  /// إدراج فرصتين واقعيتين للمعاينة اليدوية عندما تكون قائمة الفرص الواردة للمهني فارغة.
+  void seedDemoLeadsForPro(DirectoryProProfile pro) {
+    final workType = pro.servicesProvided.isNotEmpty
+        ? pro.servicesProvided.first
+        : 'تصميم خرائط ومخططات معمارية وإنشائية';
+
+    String govId = 'amanat_alasimah';
+    String govName = 'أمانة العاصمة';
+    String? dirId = 'sabain';
+    String? dirName = 'السبعين';
+    if (pro.coverages.isNotEmpty) {
+      final firstCov = pro.coverages.values.first;
+      govId = firstCov.governorateId;
+      govName = firstCov.governorateName;
+      if (!firstCov.coversEntireGovernorate &&
+          firstCov.directorateIds.isNotEmpty) {
+        dirId = firstCov.directorateIds.first;
+        dirName = null;
+      }
+    }
+
+    createRequest(
+      ownerEmail: 'nabil.owner@bunyan.ye',
+      ownerName: 'نبيل قاسم السامعي',
+      ownerPhone: '774556677',
+      projectTitle: 'طلب متاح — $workType',
+      categoryId: pro.categoryId,
+      categoryTitle: pro.categoryTitle,
+      workType: workType,
+      governorateId: govId,
+      governorateName: govName,
+      directorateId: dirId,
+      directorateName: dirName,
+      quickSpecs: const ['مبنى سكني قائم', 'البدء خلال أسبوعين'],
+      description:
+          'أحتاج مختصاً لتنفيذ $workType لمشروع سكني من 3 أدوار، والموقع جاهز للمعاينة وإرسال عرض السعر.',
+      visibility: ServiceRequestVisibility.published,
+    );
+
+    createRequest(
+      ownerEmail: 'khalid.owner@bunyan.ye',
+      ownerName: 'خالد عبدالله الحميري',
+      ownerPhone: '771998877',
+      projectTitle: 'طلب مباشر — $workType',
+      categoryId: pro.categoryId,
+      categoryTitle: pro.categoryTitle,
+      workType: workType,
+      governorateId: govId,
+      governorateName: govName,
+      directorateId: dirId,
+      directorateName: dirName,
+      neighborhoodNote: 'حي حدة — جوار جولة المصباحي',
+      quickSpecs: const ['فيلا سكنية جديدة', '450 م² تقريباً', 'عاجل'],
+      description:
+          'اطلعت على أعمالكم في بُنيان وأرغب في $workType. أرفقت مخطط الأرض الأولي وأنتظر ردكم وتحديد موعد المعاينة.',
+      attachmentName: 'مخطط_الأرض_الأولي.pdf',
+      visibility: ServiceRequestVisibility.direct,
+      targetProId: pro.id,
+      targetProName: pro.name,
+    );
   }
 
   /// تحديد رسائل المحادثة كمقروءة عند فتحها من قِبل المالك أو المهني.

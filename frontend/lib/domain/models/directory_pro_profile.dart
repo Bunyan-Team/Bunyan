@@ -19,6 +19,31 @@ class ProPortfolioAlbum {
   final List<String> photos;
   final int declaredPhotoCount;
   final String summary;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'locationLabel': locationLabel,
+        'workType': workType,
+        'photos': photos,
+        'declaredPhotoCount': declaredPhotoCount,
+        'summary': summary,
+      };
+
+  factory ProPortfolioAlbum.fromJson(Map<String, dynamic> json) {
+    final rawPhotos = json['photos'] as List<dynamic>? ?? const [];
+    final photos = rawPhotos.map((e) => e.toString()).toList();
+    return ProPortfolioAlbum(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      locationLabel: json['locationLabel'] as String? ?? '',
+      workType: json['workType'] as String? ?? '',
+      photos: photos,
+      declaredPhotoCount:
+          (json['declaredPhotoCount'] as num?)?.toInt() ?? photos.length,
+      summary: json['summary'] as String? ?? '',
+    );
+  }
 }
 
 /// مراجعة عميل حقيقية مرتبطة بمشروع منجز عبر المنصة مع ردّ المهني الاختياري (مطابق للقطتَي Houzz 40-200 و 45-672).

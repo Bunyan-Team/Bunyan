@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../../data/repositories/home_repository.dart';
 import '../../../../data/repositories/yemen_locations_repository.dart';
 import '../../../../data/repositories/yemeni_trades_taxonomy.dart';
+import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/pro_profile_draft.dart';
 import '../../../../domain/models/service_category.dart';
 import '../../../../domain/models/yemen_location.dart';
@@ -12,13 +13,14 @@ import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../auth/view_models/auth_session_controller.dart';
 
-/// الشاشة (05): إعداد الملف المهني وتوثيقه — مطابقة للإصدار 03 ولقطات Houzz (03، 04، 05)
-/// وتوثيق Houzz Pro الرسمي (Services Provided + Areas Served + Verified License):
+/// الشاشة (05): إعداد الملف المهني واعتماد الإدارة — مطابقة للإصدار 03 ولقطات Houzz (03، 04، 05)
+/// وتفاصيل Houzz Pro الرسمية (Services Provided + Areas Served + Portfolio Albums):
 /// - اسم النشاط أو الاسم المهني.
 /// - الفئة المهنية عبر شاشة بحث مستقلة (لقطة 04) + الخدمات التفصيلية التابعة لها.
 /// - رقم جوال العمل معزول الاتجاه (+967).
 /// - نطاق الخدمة الجغرافي («أين تقدّم خدماتك؟»: المحافظة ← المديريات أو كامل المحافظة).
-/// - إرفاق وثيقة الهوية/الترخيص وصيغة العقد الخاصة بالمهني، مع خيارَي «حفظ التقدم» أو «إرسال للمراجعة».
+/// - المقر الرئيسي، سنوات الخبرة، النبذة المهنية، وألبومات المشاريع المنفّذة.
+/// - إرفاق وثيقة الهوية/الترخيص وصيغة العقد الخاصة بالمهني، مع خيارَي «حفظ التقدم» أو «إرسال لاعتماد الإدارة».
 class ProProfileSetupScreen extends StatefulWidget {
   const ProProfileSetupScreen({
     required this.session,
@@ -40,11 +42,15 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
 
   late final TextEditingController _businessNameController;
   late final TextEditingController _phoneController;
+  late final TextEditingController _headquartersController;
+  late final TextEditingController _bioController;
 
   String? _categoryId;
   String? _categoryTitle;
   Set<String> _selectedServices = <String>{};
   Map<String, GovernorateCoverage> _coverages = <String, GovernorateCoverage>{};
+  int _yearsExperience = 5;
+  List<ProPortfolioAlbum> _albums = <ProPortfolioAlbum>[];
   String? _identityDocName;
   String? _contractTemplateName;
 
@@ -59,10 +65,18 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
         : (widget.session.userFullName ?? '');
     _businessNameController = TextEditingController(text: defaultName);
     _phoneController = TextEditingController(text: draft.businessPhone);
+    _headquartersController = TextEditingController(
+      text: draft.headquarters.isNotEmpty
+          ? draft.headquarters
+          : 'أمانة العاصمة',
+    );
+    _bioController = TextEditingController(text: draft.bio);
     _categoryId = draft.categoryId;
     _categoryTitle = draft.categoryTitle;
     _selectedServices = Set<String>.from(draft.selectedServices);
     _coverages = Map<String, GovernorateCoverage>.from(draft.coverages);
+    _yearsExperience = draft.yearsExperience.clamp(1, 45);
+    _albums = List<ProPortfolioAlbum>.from(draft.albums);
     _identityDocName = draft.identityDocumentName;
     _contractTemplateName = draft.contractTemplateName;
   }
@@ -71,10 +85,13 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
   void dispose() {
     _businessNameController.dispose();
     _phoneController.dispose();
+    _headquartersController.dispose();
+    _bioController.dispose();
     super.dispose();
   }
 
   ProProfileDraft _buildCurrentDraft() {
+    final hq = _headquartersController.text.trim();
     return ProProfileDraft(
       businessName: _businessNameController.text.trim(),
       categoryId: _categoryId,
@@ -82,6 +99,10 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
       selectedServices: Set<String>.from(_selectedServices),
       businessPhone: _phoneController.text.trim(),
       coverages: Map<String, GovernorateCoverage>.from(_coverages),
+      headquarters: hq.isNotEmpty ? hq : 'أمانة العاصمة',
+      yearsExperience: _yearsExperience,
+      bio: _bioController.text.trim(),
+      albums: List<ProPortfolioAlbum>.unmodifiable(_albums),
       identityDocumentName: _identityDocName,
       contractTemplateName: _contractTemplateName,
     );
@@ -170,6 +191,33 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
       setState(() {
         _coverages = updated;
         _validationBanner = null;
+      });
+    }
+  }
+
+  Future<void> _openAddAlbumSheet(List<String> availableServices) async {
+    FocusScope.of(context).unfocus();
+    final workTypeChoices = _selectedServices.isNotEmpty
+        ? _selectedServices.toList()
+        : (availableServices.isNotEmpty
+            ? availableServices
+            : const <String>['أعمال هندسية وتنفيذية عامة']);
+
+    final created = await showModalBottomSheet<ProPortfolioAlbum>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _AddPortfolioAlbumSheet(
+        workTypeChoices: workTypeChoices,
+        defaultLocation: _headquartersController.text.trim().isNotEmpty
+            ? _headquartersController.text.trim()
+            : 'أمانة العاصمة',
+      ),
+    );
+
+    if (created != null && mounted) {
+      setState(() {
+        _albums = [created, ..._albums];
       });
     }
   }
@@ -660,7 +708,227 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
                       const Divider(),
                       const SizedBox(height: 18),
 
-                      // 6. وثائق الاعتماد وصيغة العقد الخاصة بالمهني
+                      // 6. الملف التعريفي ومعرض الأعمال (المقر، الخبرة، النبذة، الألبومات)
+                      const Text(
+                        'الملف التعريفي ومعرض الأعمال',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: BunyanColors.inkPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'يثري ملفك في الدليل العام ويرفع فرص ترشيحك لأصحاب المشاريع المناسبة (اختياري أثناء التأسيس).',
+                        style: TextStyle(
+                          fontSize: 12.6,
+                          height: 1.45,
+                          color: BunyanColors.inkMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      const Text(
+                        'المقر الرئيسي',
+                        style: TextStyle(
+                          fontSize: 13.2,
+                          fontWeight: FontWeight.w600,
+                          color: BunyanColors.inkPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        key: const ValueKey<String>('pro_headquarters_input'),
+                        controller: _headquartersController,
+                        textInputAction: TextInputAction.next,
+                        style: const TextStyle(
+                          fontSize: 14.2,
+                          color: BunyanColors.inkPrimary,
+                        ),
+                        decoration: _fieldDecoration(
+                          hint: 'مثال: أمانة العاصمة — حدة',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: BunyanColors.scaffoldBg,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: BunyanColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'سنوات الخبرة في المهنة',
+                                    style: TextStyle(
+                                      fontSize: 13.2,
+                                      fontWeight: FontWeight.w600,
+                                      color: BunyanColors.inkPrimary,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'تظهر في بطاقة المزايا بملفك العام',
+                                    style: TextStyle(
+                                      fontSize: 11.6,
+                                      color: BunyanColors.inkMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              key: const ValueKey<String>(
+                                'pro_experience_dec_btn',
+                              ),
+                              tooltip: 'تقليل سنوات الخبرة',
+                              onPressed: _yearsExperience > 1
+                                  ? () => setState(() => _yearsExperience--)
+                                  : null,
+                              icon: const Icon(Icons.remove_circle_outline),
+                              color: BunyanColors.primary800,
+                            ),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(
+                                '$_yearsExperience سنة',
+                                style: const TextStyle(
+                                  fontSize: 13.8,
+                                  fontWeight: FontWeight.w700,
+                                  color: BunyanColors.inkPrimary,
+                                  fontFeatures: BunyanTypography.tabularNums,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              key: const ValueKey<String>(
+                                'pro_experience_inc_btn',
+                              ),
+                              tooltip: 'زيادة سنوات الخبرة',
+                              onPressed: _yearsExperience < 45
+                                  ? () => setState(() => _yearsExperience++)
+                                  : null,
+                              icon: const Icon(Icons.add_circle_outline),
+                              color: BunyanColors.primary800,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      const Text(
+                        'نبذة عن خبرتك وأعمالك',
+                        style: TextStyle(
+                          fontSize: 13.2,
+                          fontWeight: FontWeight.w600,
+                          color: BunyanColors.inkPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        key: const ValueKey<String>('pro_bio_input'),
+                        controller: _bioController,
+                        maxLines: 3,
+                        style: const TextStyle(
+                          fontSize: 13.8,
+                          height: 1.45,
+                          color: BunyanColors.inkPrimary,
+                        ),
+                        decoration: _fieldDecoration(
+                          hint:
+                              'اكتب نبذة موجزة عن تخصصك الميداني وجودة التنفيذ والمشاريع التي تنجزها...',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'ألبومات المشاريع المنفّذة (${_albums.length})',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: BunyanColors.inkPrimary,
+                              fontFeatures: BunyanTypography.tabularNums,
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const ValueKey<String>(
+                              'add_portfolio_album_btn',
+                            ),
+                            onPressed: () =>
+                                _openAddAlbumSheet(availableServices),
+                            icon: const Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('إضافة ألبوم عمل منفّذ'),
+                          ),
+                        ],
+                      ),
+                      if (_albums.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: BunyanColors.scaffoldBg,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: BunyanColors.border),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.collections_outlined,
+                                size: 22,
+                                color: BunyanColors.inkMuted,
+                              ),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'أضف صوراً لمشاريعك السابقة لعرضها في ملفك العام بالدليل ورفع ترتيبك في الترشيحات.',
+                                  style: TextStyle(
+                                    fontSize: 12.2,
+                                    height: 1.45,
+                                    color: BunyanColors.inkMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Column(
+                          children: [
+                            for (var i = 0; i < _albums.length; i++) ...[
+                              _PortfolioAlbumSetupTile(
+                                album: _albums[i],
+                                onDelete: () {
+                                  setState(() {
+                                    _albums.removeAt(i);
+                                  });
+                                },
+                              ),
+                              if (i < _albums.length - 1)
+                                const SizedBox(height: 8),
+                            ],
+                          ],
+                        ),
+
+                      const SizedBox(height: 24),
+                      const Divider(),
+                      const SizedBox(height: 18),
+
+                      // 7. وثائق الاعتماد وصيغة العقد الخاصة بالمهني
                       const Text(
                         'وثائق الاعتماد وصيغة العقد',
                         style: TextStyle(
@@ -733,7 +1001,7 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
             ),
           ),
 
-          // الشريط السفلي المثبت: حفظ التقدم أو إرسال للمراجعة والتوثيق
+          // الشريط السفلي المثبت: حفظ التقدم أو إرسال لاعتماد الإدارة
           Container(
             decoration: const BoxDecoration(
               color: BunyanColors.cardBg,
@@ -1496,6 +1764,376 @@ class _ServiceAreasPickerSheetState extends State<_ServiceAreasPickerSheet> {
           ],
         );
       },
+    );
+  }
+}
+
+class _PortfolioAlbumSetupTile extends StatelessWidget {
+  const _PortfolioAlbumSetupTile({
+    required this.album,
+    required this.onDelete,
+  });
+
+  final ProPortfolioAlbum album;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final coverAsset = album.photos.isNotEmpty
+        ? album.photos.first
+        : 'assets/images/pro_cover_1.jpg';
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: BunyanColors.scaffoldBg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: BunyanColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(5),
+            child: BunyanAssetImage(
+              coverAsset,
+              logicalWidth: 62,
+              width: 62,
+              height: 62,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  album.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: BunyanColors.inkPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${album.locationLabel} • ${album.workType}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.8,
+                    color: BunyanColors.inkMuted,
+                  ),
+                ),
+                if (album.summary.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    album.summary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.8,
+                      color: BunyanColors.inkMuted,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          IconButton(
+            key: ValueKey<String>('delete_album_${album.id}'),
+            tooltip: 'حذف الألبوم',
+            onPressed: onDelete,
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              size: 19,
+              color: BunyanColors.dangerInk,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AddPortfolioAlbumSheet extends StatefulWidget {
+  const _AddPortfolioAlbumSheet({
+    required this.workTypeChoices,
+    required this.defaultLocation,
+  });
+
+  final List<String> workTypeChoices;
+  final String defaultLocation;
+
+  @override
+  State<_AddPortfolioAlbumSheet> createState() =>
+      _AddPortfolioAlbumSheetState();
+}
+
+class _AddPortfolioAlbumSheetState extends State<_AddPortfolioAlbumSheet> {
+  static const List<({String asset, String label})> _bundledPhotos = [
+    (asset: 'assets/images/pro_cover_1.jpg', label: 'واجهة حجرية'),
+    (asset: 'assets/images/pro_cover_2.jpg', label: 'تشطيب حديث'),
+    (asset: 'assets/images/cat_engineering.jpg', label: 'مخططات'),
+    (asset: 'assets/images/cat_contracting.jpg', label: 'تنفيذ ميداني'),
+    (asset: 'assets/images/cat_craftsmen.jpg', label: 'أعمال حِرفية'),
+    (asset: 'assets/images/cat_supervision.jpg', label: 'إشراف موقع'),
+  ];
+
+  late final TextEditingController _titleController;
+  late final TextEditingController _locationController;
+  late final TextEditingController _summaryController;
+  late String _selectedWorkType;
+  final Set<String> _selectedPhotos = <String>{
+    'assets/images/pro_cover_1.jpg',
+  };
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController();
+    _locationController = TextEditingController(text: widget.defaultLocation);
+    _summaryController = TextEditingController();
+    _selectedWorkType = widget.workTypeChoices.first;
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _locationController.dispose();
+    _summaryController.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final title = _titleController.text.trim();
+    if (title.length < 3) {
+      setState(() {
+        _errorText = 'يرجى كتابة عنوان واضح للمشروع (3 أحرف على الأقل).';
+      });
+      return;
+    }
+    final location = _locationController.text.trim();
+    final photos = _selectedPhotos.isNotEmpty
+        ? _selectedPhotos.toList()
+        : const <String>['assets/images/pro_cover_1.jpg'];
+
+    final album = ProPortfolioAlbum(
+      id: 'alb_${DateTime.now().microsecondsSinceEpoch}',
+      title: title,
+      locationLabel: location.isNotEmpty ? location : widget.defaultLocation,
+      workType: _selectedWorkType,
+      photos: photos,
+      declaredPhotoCount: photos.length,
+      summary: _summaryController.text.trim().isNotEmpty
+          ? _summaryController.text.trim()
+          : 'مشروع منفّذ ضمن $_selectedWorkType.',
+    );
+    Navigator.of(context).pop(album);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottomInset),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+                const Expanded(
+                  child: Text(
+                    'إضافة ألبوم عمل منفّذ',
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      color: BunyanColors.inkPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey<String>('album_title_input'),
+              controller: _titleController,
+              onChanged: (_) {
+                if (_errorText != null) setState(() => _errorText = null);
+              },
+              decoration: const InputDecoration(
+                labelText: 'عنوان المشروع *',
+                hintText: 'مثال: تصميم وإشراف فيلا سكنية في حدة',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey<String>('album_location_input'),
+              controller: _locationController,
+              decoration: const InputDecoration(
+                labelText: 'موقع المشروع',
+                hintText: 'مثال: حدة، السبعين',
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'نوع العمل المرتبط',
+              style: TextStyle(
+                fontSize: 12.8,
+                fontWeight: FontWeight.w600,
+                color: BunyanColors.inkPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedWorkType,
+              isExpanded: true,
+              items: widget.workTypeChoices
+                  .map(
+                    (w) => DropdownMenuItem<String>(
+                      value: w,
+                      child: Text(
+                        w,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13.2),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => _selectedWorkType = val);
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey<String>('album_summary_input'),
+              controller: _summaryController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'وصف موجز للإنجاز',
+                hintText: 'تفاصيل التنفيذ، المواد، أو التحديات الميدانية...',
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'اختر صور المعرض',
+              style: TextStyle(
+                fontSize: 12.8,
+                fontWeight: FontWeight.w600,
+                color: BunyanColors.inkPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 86,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _bundledPhotos.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  final item = _bundledPhotos[idx];
+                  final selected = _selectedPhotos.contains(item.asset);
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      setState(() {
+                        if (selected && _selectedPhotos.length > 1) {
+                          _selectedPhotos.remove(item.asset);
+                        } else {
+                          _selectedPhotos.add(item.asset);
+                        }
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: BunyanMotion.fast,
+                      width: 86,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: selected
+                              ? BunyanColors.primary800
+                              : BunyanColors.border,
+                          width: selected ? 2.2 : 1,
+                        ),
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: BunyanAssetImage(
+                              item.asset,
+                              logicalWidth: 86,
+                              width: 86,
+                              height: 86,
+                            ),
+                          ),
+                          PositionedDirectional(
+                            top: 4,
+                            end: 4,
+                            child: Container(
+                              width: 20,
+                              height: 20,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: selected
+                                    ? BunyanColors.primary800
+                                    : Colors.black45,
+                              ),
+                              child: Icon(
+                                selected ? Icons.check : Icons.add,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _errorText!,
+                style: const TextStyle(
+                  fontSize: 12.2,
+                  color: BunyanColors.dangerInk,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            FilledButton(
+              key: const ValueKey<String>('confirm_save_album_btn'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(double.infinity, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              onPressed: _save,
+              child: const Text(
+                'حفظ الألبوم',
+                style: TextStyle(fontSize: 14.2, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

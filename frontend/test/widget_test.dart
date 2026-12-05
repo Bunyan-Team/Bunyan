@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:bunyan_app/app.dart';
+import 'package:bunyan_app/data/repositories/service_requests_repository.dart';
 import 'package:bunyan_app/ui/features/auth/view_models/auth_session_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1143,6 +1144,217 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('wizard_prev_btn')));
       await tester.pumpAndSettle();
       expect(find.text('1 من 6'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Pro Phase 1: MyBusiness Workspace tabs, KPIs, demo lead seeding, filters, and Public Profile Preview with added Album',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController()
+        ..completeSignIn(email: 'mimar@bunyan.ye');
+      final requestsRepo = ServiceRequestsRepository();
+
+      await tester.pumpWidget(
+        BunyanApp(
+          sessionController: session,
+          requestsRepository: requestsRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+
+      // 1. مؤشرات وتبويبات «أعمالي» + التبديل السلس إلى عروض الأسعار والمشاريع الجارية
+      expect(find.text('فرص بانتظار ردّك'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('pro_tab_offers')));
+      await tester.pumpAndSettle();
+      expect(find.text('لا توجد عروض أسعار مرسلة بعد'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('pro_tab_projects')));
+      await tester.pumpAndSettle();
+      expect(find.text('لا توجد مشاريع جارية حالياً'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('pro_tab_leads')));
+      await tester.pumpAndSettle();
+
+      // 2. إدراج الفرص التجريبية للمعاينة + الفلترة بين المباشر والمتاح
+      await tester.tap(
+        find.byKey(const ValueKey<String>('seed_demo_pro_leads_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('الطلبات الواردة (2)'), findsOneWidget);
+      expect(find.text('خالد عبدالله الحميري'), findsNothing);
+      expect(find.textContaining('خالد عبدالله الحميري'), findsOneWidget);
+      expect(find.textContaining('نبيل قاسم السامعي'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_leads_filter_direct')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('خالد عبدالله الحميري'), findsOneWidget);
+      expect(find.textContaining('نبيل قاسم السامعي'), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_leads_filter_all')),
+      );
+      await tester.pumpAndSettle();
+
+      // 3. فتح إعداد الملف المهني وإضافة ألبوم عمل + نبذة + خبرة ثم التحقق في المعاينة العامة
+      await tester.tap(
+        find.byKey(const ValueKey<String>('open_pro_setup_from_business_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('pro_experience_inc_btn')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_experience_inc_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('13 سنة'), findsOneWidget);
+
+      final addAlbumBtn =
+          find.byKey(const ValueKey<String>('add_portfolio_album_btn'));
+      await tester.ensureVisible(addAlbumBtn);
+      await tester.tap(addAlbumBtn);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('album_title_input')),
+        'مبنى إداري متكامل في شملان',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('confirm_save_album_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مبنى إداري متكامل في شملان'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('save_pro_draft_btn')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('preview_public_pro_profile_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('خبرة 13 سنة'), findsOneWidget);
+      expect(find.text('مبنى إداري متكامل في شملان'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Pro Phase 1: Editable quick replies, thread attachments, prepare offer sheet, and Owner scope versioning',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController()
+        ..completeSignIn(email: 'mimar@bunyan.ye');
+      final requestsRepo = ServiceRequestsRepository();
+      final activePro = session.resolveActiveProProfile()!;
+      requestsRepo.seedDemoLeadsForPro(activePro);
+      final targetReq = requestsRepo.incomingRequestsForPro(activePro).first;
+
+      await tester.pumpWidget(
+        BunyanApp(
+          sessionController: session,
+          requestsRepository: requestsRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('pro_lead_card_${targetReq.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. النقر على شريحة الرد السريع يعبّئ الحقل للتعديل دون إرسال تلقائي
+      expect(find.text('النطاق #1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('pro_quick_reply_0')));
+      await tester.pumpAndSettle();
+      final msgField = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('thread_message_input')),
+      );
+      expect(
+        msgField.controller!.text,
+        'أهلاً بك، يرجى إرفاق المخطط أو صور واضحة للموقع.',
+      );
+      expect(requestsRepo.findById(targetReq.id)!.messages.length, 1);
+
+      // 2. إرفاق ملف في المحادثة وإرسال الرد
+      await tester.tap(find.byKey(const ValueKey<String>('thread_attach_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('preset_attach_مخطط_توضيحي.pdf')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مخطط_توضيحي.pdf'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('thread_send_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('📎 مخطط_توضيحي.pdf'), findsOneWidget);
+
+      // 3. فتح نافذة تجهيز عرض السعر
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_prepare_offer_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('تجهيز عرض السعر للفرصة'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('offer_sheet_ask_owner_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // 4. المالك يدخل لحسابه ويحدّث النطاق (النطاق #1 -> النطاق #2) مع إشعار زمني
+      await tester.tap(find.byKey(const ValueKey<String>('thread_back_btn')));
+      await tester.pumpAndSettle();
+
+      session.completeSignIn(
+        email: targetReq.ownerEmail,
+        fullName: targetReq.ownerName,
+        proState: ProProfileState.none,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('owner_request_card_${targetReq.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('owner_update_scope_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('scope_clarification_input')),
+        'المساحة النهائية 460 متر مربع مع سور خارجي',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('confirm_scope_update_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('النطاق #2'), findsOneWidget);
+      expect(
+        find.textContaining('تم تحديث نطاق الطلب إلى الإصدار #2'),
+        findsOneWidget,
+      );
     },
   );
 }

@@ -1,6 +1,7 @@
+import 'directory_pro_profile.dart';
 import 'yemen_location.dart';
 
-/// بيانات ومسودة الملف المهني (الشاشة 05) التي تغذي الدليل والفرص والتوثيق.
+/// بيانات ومسودة الملف المهني (الشاشة 05) التي تغذي الدليل والفرص واعتماد الإدارة.
 class ProProfileDraft {
   const ProProfileDraft({
     this.businessName = '',
@@ -9,6 +10,10 @@ class ProProfileDraft {
     this.selectedServices = const <String>{},
     this.businessPhone = '',
     this.coverages = const <String, GovernorateCoverage>{},
+    this.headquarters = 'أمانة العاصمة',
+    this.yearsExperience = 5,
+    this.bio = '',
+    this.albums = const <ProPortfolioAlbum>[],
     this.identityDocumentName,
     this.contractTemplateName,
   });
@@ -19,6 +24,10 @@ class ProProfileDraft {
   final Set<String> selectedServices;
   final String businessPhone;
   final Map<String, GovernorateCoverage> coverages;
+  final String headquarters;
+  final int yearsExperience;
+  final String bio;
+  final List<ProPortfolioAlbum> albums;
   final String? identityDocumentName;
   final String? contractTemplateName;
 
@@ -62,6 +71,10 @@ class ProProfileDraft {
     Set<String>? selectedServices,
     String? businessPhone,
     Map<String, GovernorateCoverage>? coverages,
+    String? headquarters,
+    int? yearsExperience,
+    String? bio,
+    List<ProPortfolioAlbum>? albums,
     String? identityDocumentName,
     bool clearIdentityDoc = false,
     String? contractTemplateName,
@@ -74,6 +87,10 @@ class ProProfileDraft {
       selectedServices: selectedServices ?? this.selectedServices,
       businessPhone: businessPhone ?? this.businessPhone,
       coverages: coverages ?? this.coverages,
+      headquarters: headquarters ?? this.headquarters,
+      yearsExperience: yearsExperience ?? this.yearsExperience,
+      bio: bio ?? this.bio,
+      albums: albums ?? this.albums,
       identityDocumentName: clearIdentityDoc
           ? null
           : (identityDocumentName ?? this.identityDocumentName),
