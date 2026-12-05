@@ -12,6 +12,7 @@ import 'ui/core/theme/bunyan_spacing.dart';
 import 'ui/core/theme/bunyan_theme.dart';
 import 'ui/core/theme/bunyan_typography.dart';
 import 'ui/core/widgets/bunyan_status_badge.dart';
+import 'ui/features/account/views/account_screen.dart';
 import 'ui/features/auth/view_models/auth_session_controller.dart';
 import 'ui/features/auth/views/auth_gateway_screen.dart';
 import 'ui/features/auth/views/email_auth_screen.dart';
@@ -642,8 +643,14 @@ class _BunyanAppState extends State<BunyanApp> {
           activeProProfile: _activeVerifiedPro,
           onOpenRequest: _openRequestThread,
         ),
-      BunyanTab.account => _AccountOverviewBody(
+      BunyanTab.account => AccountScreen(
           session: _session,
+          requestsRepository: _requestsRepo,
+          activeProProfile: _activeVerifiedPro,
+          unreadMessagesCount: _requestsRepo.unreadCountForUser(
+            userEmail: _session.userEmail,
+            activePro: _activeVerifiedPro,
+          ),
           onOpenProSetup: () {
             final navState = _navigatorKey.currentState;
             if (navState == null) return;
@@ -664,6 +671,11 @@ class _BunyanAppState extends State<BunyanApp> {
               ),
             );
           },
+          onRequestService: () => _openServiceSelectionScreen(),
+          onOpenMyProjects: () =>
+              setState(() => _selectedTab = BunyanTab.myProjects),
+          onOpenMessages: () =>
+              setState(() => _selectedTab = BunyanTab.messages),
           onSwitchToVerifiedProDemo: () {
             _session.completeSignIn(email: 'mimar@bunyan.ye');
             setState(() => _selectedTab = BunyanTab.myBusiness);
@@ -1136,205 +1148,6 @@ class _MessageThreadTile extends StatelessWidget {
           ],
         ),
         onTap: onTap,
-      ),
-    );
-  }
-}
-
-/// تبويب «حسابي» للمستخدم المسجّل وفق الإصدار 03 (الصفحة 7).
-class _AccountOverviewBody extends StatelessWidget {
-  const _AccountOverviewBody({
-    required this.session,
-    required this.onOpenProSetup,
-    required this.onSwitchToVerifiedProDemo,
-    required this.onSignedOut,
-  });
-
-  final AuthSessionController session;
-  final VoidCallback onOpenProSetup;
-  final VoidCallback onSwitchToVerifiedProDemo;
-  final VoidCallback onSignedOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final fullName = (session.userFullName?.isNotEmpty ?? false)
-        ? session.userFullName!
-        : 'مستخدم بُنيان';
-    final email = session.userEmail ?? '';
-    final hasPro = session.hasProWorkspace;
-
-    return ColoredBox(
-      color: BunyanColors.scaffoldBg,
-      child: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: ListView(
-              padding: const EdgeInsets.all(BunyanSpacing.md),
-              children: [
-                Text(
-                  'حسابي',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 14),
-                BunyanEntranceItem(
-                  index: 0,
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 24,
-                            backgroundColor: BunyanColors.primary800,
-                            child: Text(
-                              fullName.characters.first,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  fullName,
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium,
-                                ),
-                                if (email.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    email,
-                                    textDirection: TextDirection.ltr,
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ],
-                                if (session.userPhone.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
-                                  Directionality(
-                                    textDirection: TextDirection.ltr,
-                                    child: Text(
-                                      '${session.userCountryCode} ${session.userPhone}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                BunyanEntranceItem(
-                  index: 1,
-                  child: Card(
-                    child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
-                    ),
-                    leading: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: BunyanColors.primary50,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(
-                        Icons.architecture_rounded,
-                        color: BunyanColors.primary800,
-                      ),
-                    ),
-                    title: Text(
-                      hasPro
-                          ? 'متابعة إعداد الملف المهني'
-                          : 'إضافة ملف مهني وتقديم خدمات',
-                      style: const TextStyle(
-                        fontSize: 14.2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    subtitle: Text(
-                      hasPro
-                          ? 'تحديث بيانات نشاطك، نطاق الخدمة، أو وثائق الاعتماد.'
-                          : 'استخدم حسابك نفسه لإبراز أعمالك واستقبال طلبات العملاء.',
-                      style: const TextStyle(fontSize: 12.2),
-                    ),
-                    trailing: const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: BunyanColors.inkMuted,
-                    ),
-                      onTap: onOpenProSetup,
-                    ),
-                  ),
-                ),
-                if (email.toLowerCase() != 'mimar@bunyan.ye') ...[
-                  const SizedBox(height: 10),
-                  BunyanEntranceItem(
-                    index: 2,
-                    child: Card(
-                      child: ListTile(
-                        key: const ValueKey<String>(
-                          'switch_to_mimar_pro_demo_tile',
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 6,
-                        ),
-                        leading: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: BunyanColors.verifiedBg,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            Icons.verified_user_rounded,
-                            color: BunyanColors.verifiedInk,
-                          ),
-                        ),
-                        title: const Text(
-                          'تجربة حساب المهني (معمار اليمن)',
-                          style: TextStyle(
-                            fontSize: 13.8,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'انتقل لحساب المهني المعتمد لاستلام طلبات الملاك والرد عليها في تبويب «أعمالي».',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        onTap: onSwitchToVerifiedProDemo,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  key: const ValueKey<String>('account_sign_out_btn'),
-                  onPressed: onSignedOut,
-                  icon: const Icon(Icons.logout_rounded, size: 18),
-                  label: const Text('تسجيل الخروج'),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

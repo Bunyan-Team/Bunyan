@@ -1357,4 +1357,101 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'AccountScreen (Houzz Profile style): cover header, New badge, contact edit, settings, support, sticky collapse scroll, and Pro Public Profile',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController()
+        ..completeSignIn(
+          email: 'owner@bunyan.ye',
+          fullName: 'علي محمد داهم',
+          phoneNumber: '771112233',
+          proState: ProProfileState.none,
+        );
+
+      await tester.pumpWidget(BunyanApp(sessionController: session));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+
+      // 1. شارة «جديد» + صف التقديم كمهني + زر الخروج والتبديل مرئية في 360x640 دون تجاوز
+      expect(find.text('جديد'), findsOneWidget);
+      expect(find.text('قدّم خدماتك كمهني في بُنيان'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('switch_to_mimar_pro_demo_tile')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('account_sign_out_btn')),
+        findsOneWidget,
+      );
+
+      // 2. تعديل الاسم ورقم الجوال من زر القلم العلوي وانعكاسه فوراً
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_edit_profile_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('edit_account_name_input')),
+        'علي داهم المعماري',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('save_account_contact_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('علي داهم المعماري'), findsWidgets);
+
+      // 3. فتح الإعدادات ونافذة الدعم والتحقق من التمرير السلس للشريط العلوي
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_settings_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('إعدادات الحساب والخصوصية'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_support_tile')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('support@bunyan.ye', skipOffstage: false), findsNothing);
+      expect(
+        find.textContaining('support@bunyan.ye'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, -140));
+      await tester.pumpAndSettle();
+
+      // 4. التبديل إلى المهني المعتمد وفتح «الملف العام في الدليل» من حسابي
+      await tester.drag(find.byType(ListView).first, const Offset(0, 140));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('switch_to_mimar_pro_demo_tile')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('حسابي'));
+      await tester.pumpAndSettle();
+      expect(find.text('مهني معتمد'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('account_public_profile_tile')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('pro_profile_back_btn')),
+        findsOneWidget,
+      );
+    },
+  );
 }
