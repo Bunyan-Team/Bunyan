@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../domain/models/directory_pro_profile.dart';
+import '../../domain/models/price_offer.dart';
 import '../../domain/models/service_request.dart';
 import 'pro_directory_repository.dart';
 
@@ -177,15 +178,20 @@ class ServiceRequestsRepository extends ChangeNotifier {
       isReadByPro: isFromPro,
     );
 
+    final nextStatus =
+        (isFromPro && current.status == ServiceRequestStatus.awaitingProReply)
+            ? ServiceRequestStatus.replied
+            : current.status;
+
     _requests[idx] = current.copyWith(
-      status: isFromPro ? ServiceRequestStatus.replied : current.status,
+      status: nextStatus,
       messages: [...current.messages, nextMsg],
     );
     _saveToDisk();
     notifyListeners();
   }
 
-  /// توسيع وتحديث نطاق الطلب من طرف المالك (يزيد scopeVersion ويرسل إشعاراً زمنياً في المحادثة).
+  /// توسيع وتحديث نطاق الطلب من طرف المالك (يزيد scopeVersion ويقفل العروض السابقة حتى تأكيدها).
   void updateRequestScope({
     required String requestId,
     required String ownerEmail,
@@ -205,6 +211,16 @@ class ServiceRequestsRepository extends ChangeNotifier {
             ? newAttachmentName.trim()
             : null;
 
+    final updatedOffers = current.offers.map((offer) {
+      if (offer.status == PriceOfferStatus.sent) {
+        return offer.copyWith(
+          status: PriceOfferStatus.needsReconfirmation,
+          updatedAt: DateTime.now(),
+        );
+      }
+      return offer;
+    }).toList();
+
     final systemMsg = RequestMessage(
       id: 'msg_${requestId}_scope_$nextVersion',
       senderEmail: ownerEmail.trim().toLowerCase(),
@@ -222,10 +238,178 @@ class ServiceRequestsRepository extends ChangeNotifier {
       scopeVersion: nextVersion,
       scopeHistory: [...current.scopeHistory, cleanNote],
       attachmentName: cleanAttachment ?? current.attachmentName,
+      offers: updatedOffers,
       messages: [...current.messages, systemMsg],
     );
     _saveToDisk();
     notifyListeners();
+  }
+
+  /// إرسال عرض سعر جديد أو تحديث/تأكيد عرض قائم للمهني على نفس الطلب.
+  PriceOffer submitOrUpdateOffer({
+    required String requestId,
+    required DirectoryProProfile pro,
+    String? proContractTemplateName,
+    required OfferCurrency currency,
+    required OfferCoverageType coverageType,
+    required OfferPricingMode pricingMode,
+    double lumpSumAmount = 0,
+    List<OfferLineItem> lineItems = const <OfferLineItem>[],
+    required String includedScope,
+    String excludedScope = '',
+    required int durationDays,
+    required List<OfferMilestone> milestones,
+    String senderEmail = '',
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) {
+      throw StateError('ServiceRequest $requestId not found');
+    }
+
+    final current = _requests[idx];
+    final now = DateTime.now();
+    final existingIdx = current.offers.indexWhere(
+      (o) =>
+          o.proId == pro.id &&
+          o.status != PriceOfferStatus.accepted &&
+          o.status != PriceOfferStatus.declined,
+    );
+
+    final bool isUpdate = existingIdx != -1;
+    final offerId = isUpdate
+        ? current.offers[existingIdx].id
+        : 'off_${++_idSeed}';
+
+    final savedOffer = PriceOffer(
+      id: offerId,
+      requestId: current.id,
+      projectTitle: current.projectTitle,
+      workType: current.workType,
+      locationLabel: current.locationLabel,
+      ownerEmail: current.ownerEmail,
+      ownerName: current.ownerName,
+      proId: pro.id,
+      proName: pro.name,
+      proCategoryTitle: pro.categoryTitle,
+      proYearsExperience: pro.yearsExperience,
+      proCompletedProjects: pro.completedProjectsCount,
+      proRating: pro.rating,
+      proContractTemplateName: proContractTemplateName,
+      scopeVersionAtSubmit: current.scopeVersion,
+      currency: currency,
+      coverageType: coverageType,
+      pricingMode: pricingMode,
+      lumpSumAmount: lumpSumAmount,
+      lineItems: List<OfferLineItem>.unmodifiable(lineItems),
+      includedScope: includedScope.trim(),
+      excludedScope: excludedScope.trim(),
+      durationDays: durationDays,
+      milestones: List<OfferMilestone>.unmodifiable(milestones),
+      status: PriceOfferStatus.sent,
+      createdAt: isUpdate ? current.offers[existingIdx].createdAt : now,
+      updatedAt: now,
+    );
+
+    final nextOffers = List<PriceOffer>.from(current.offers);
+    if (isUpdate) {
+      nextOffers[existingIdx] = savedOffer;
+    } else {
+      nextOffers.insert(0, savedOffer);
+    }
+
+    final actionVerb = isUpdate ? 'تحديث وتأكيد' : 'إرسال';
+    final offerMsg = RequestMessage(
+      id: 'msg_${requestId}_offer_${current.messages.length + 1}',
+      senderEmail: senderEmail.trim().isNotEmpty
+          ? senderEmail.trim().toLowerCase()
+          : '${pro.id}@bunyan.ye',
+      senderName: pro.name,
+      isFromPro: true,
+      text:
+          'تم $actionVerb عرض السعر (${savedOffer.code}) بقيمة ${savedOffer.formattedTotal} على النطاق #${current.scopeVersion}.',
+      createdAt: now,
+      offerId: savedOffer.id,
+      isReadByOwner: false,
+      isReadByPro: true,
+    );
+
+    final nextReqStatus = current.status == ServiceRequestStatus.offerAccepted
+        ? ServiceRequestStatus.offerAccepted
+        : ServiceRequestStatus.offersReceived;
+
+    _requests[idx] = current.copyWith(
+      status: nextReqStatus,
+      offers: nextOffers,
+      messages: [...current.messages, offerMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return savedOffer;
+  }
+
+  /// قبول المالك لأحد العروض الصالحة والمطابقة لآخر إصدار نطاق.
+  bool acceptOffer({
+    required String requestId,
+    required String offerId,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return false;
+    final current = _requests[idx];
+    final target = current.findOfferById(offerId);
+    if (target == null) return false;
+    if (target.isOutdatedForScope(current.scopeVersion)) return false;
+
+    final now = DateTime.now();
+    final updatedOffers = current.offers.map((offer) {
+      if (offer.id == offerId) {
+        return offer.copyWith(
+          status: PriceOfferStatus.accepted,
+          updatedAt: now,
+        );
+      }
+      return offer.copyWith(
+        status: PriceOfferStatus.declined,
+        updatedAt: now,
+      );
+    }).toList();
+
+    final acceptMsg = RequestMessage(
+      id: 'msg_${requestId}_accept_${current.messages.length + 1}',
+      senderEmail: current.ownerEmail,
+      senderName: current.ownerName,
+      isFromPro: false,
+      text:
+          'تم قبول عرض السعر (${target.code}) من ${target.proName} بقيمة ${target.formattedTotal} — جاهز لمراجعة العقد والتوقيع.',
+      createdAt: now,
+      offerId: target.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: true,
+      isReadByPro: false,
+    );
+
+    _requests[idx] = current.copyWith(
+      status: ServiceRequestStatus.offerAccepted,
+      offers: updatedOffers,
+      messages: [...current.messages, acceptMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return true;
+  }
+
+  /// جميع عروض الأسعار المقدمة من مهني محدد عبر الطلبات.
+  List<PriceOffer> offersByPro(String? proId) {
+    if (proId == null || proId.isEmpty) return const <PriceOffer>[];
+    final result = <PriceOffer>[];
+    for (final req in _requests) {
+      for (final offer in req.offers) {
+        if (offer.proId == proId) {
+          result.add(offer);
+        }
+      }
+    }
+    result.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return result;
   }
 
   /// إدراج فرصتين واقعيتين للمعاينة اليدوية عندما تكون قائمة الفرص الواردة للمهني فارغة.

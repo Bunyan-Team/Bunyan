@@ -844,7 +844,7 @@ class _OwnerRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isReplied = request.status == ServiceRequestStatus.replied;
+    final isReplied = request.status != ServiceRequestStatus.awaitingProReply;
     final hasUnreadReply =
         request.messages.any((m) => m.isFromPro && !m.isReadByOwner);
 
@@ -901,6 +901,33 @@ class _OwnerRequestCard extends StatelessWidget {
                   color: BunyanColors.inkMuted,
                 ),
               ),
+              if (request.offers.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BunyanColors.primary50,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      request.offers.length == 1
+                          ? 'عرض سعر واحد مستلم'
+                          : '${request.offers.length} عروض أسعار مستلمة',
+                      style: const TextStyle(
+                        fontSize: 11.4,
+                        fontWeight: FontWeight.w700,
+                        color: BunyanColors.primary800,
+                        fontFeatures: BunyanTypography.tabularNums,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

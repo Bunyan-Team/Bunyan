@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'package:bunyan_app/app.dart';
+import 'package:bunyan_app/data/repositories/pro_directory_repository.dart';
 import 'package:bunyan_app/data/repositories/service_requests_repository.dart';
+import 'package:bunyan_app/domain/models/price_offer.dart';
+import 'package:bunyan_app/domain/models/service_request.dart';
 import 'package:bunyan_app/ui/features/auth/view_models/auth_session_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1309,14 +1312,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('📎 مخطط_توضيحي.pdf'), findsOneWidget);
 
-      // 3. فتح نافذة تجهيز عرض السعر
+      // 3. فتح شاشة إعداد عرض السعر وإغلاقها
       await tester.tap(
         find.byKey(const ValueKey<String>('pro_prepare_offer_btn')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('تجهيز عرض السعر للفرصة'), findsOneWidget);
+      expect(find.text('إعداد عرض السعر'), findsOneWidget);
       await tester.tap(
-        find.byKey(const ValueKey<String>('offer_sheet_ask_owner_btn')),
+        find.byKey(const ValueKey<String>('estimate_close_btn')),
       );
       await tester.pumpAndSettle();
 
@@ -1452,6 +1455,257 @@ void main() {
         find.byKey(const ValueKey<String>('pro_profile_back_btn')),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Pro Phase 2: Itemized Estimate Composer, Preview & Send, Scope-Lock Protection, Reconfirmation, and Owner Offer Comparison & Acceptance',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController()
+        ..completeSignIn(email: 'mimar@bunyan.ye');
+      final requestsRepo = ServiceRequestsRepository();
+      final activePro = session.resolveActiveProProfile()!;
+      requestsRepo.seedDemoLeadsForPro(activePro);
+      // اختيار الطلب المنشور ليتمكن مهني ثانٍ أيضاً من تقديم عرض للمقارنة
+      final publishedReq = requestsRepo
+          .incomingRequestsForPro(activePro)
+          .firstWhere((r) => r.visibility.name == 'published');
+
+      await tester.pumpWidget(
+        BunyanApp(
+          sessionController: session,
+          requestsRepository: requestsRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. المهني يفتح الفرصة ثم شاشة إعداد عرض السعر ويختار التسعير التفصيلي بالبنود والكميات
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+      final leadCardFinder =
+          find.byKey(ValueKey<String>('pro_lead_card_${publishedReq.id}'));
+      await tester.ensureVisible(leadCardFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(leadCardFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_prepare_offer_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pricing_mode_itemized')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey<String>('item_qty_0')),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('item_qty_0')),
+        '10',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('item_price_0')),
+        '500',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('5,000 ر.س'), findsWidgets);
+
+      // إضافة مرحلة ثانية وتوزيع النسب 100%
+      final addMsBtn =
+          find.byKey(const ValueKey<String>('add_estimate_milestone_btn'));
+      await tester.scrollUntilVisible(
+        addMsBtn,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(addMsBtn);
+      await tester.pumpAndSettle();
+      final eqBtn =
+          find.byKey(const ValueKey<String>('equalize_milestones_btn'));
+      await tester.scrollUntilVisible(
+        eqBtn,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(eqBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('المجموع: 100%'), findsOneWidget);
+
+      // المعاينة قبل الإرسال
+      await tester.tap(
+        find.byKey(const ValueKey<String>('estimate_preview_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('معاينة عرض السعر قبل الإرسال'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pumpAndSettle();
+
+      // إرسال عرض السعر
+      await tester.tap(
+        find.byKey(const ValueKey<String>('estimate_send_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      final sentOffer = requestsRepo
+          .findById(publishedReq.id)!
+          .findOfferForPro(activePro.id)!;
+      expect(
+        find.byKey(ValueKey<String>('thread_offer_card_${sentOffer.id}')),
+        findsOneWidget,
+      );
+
+      // التحقق من ظهور العرض في أعمالي <- عروض الأسعار
+      await tester.tap(find.byKey(const ValueKey<String>('thread_back_btn')));
+      await tester.pumpAndSettle();
+      final proOffersTab = find.byKey(const ValueKey<String>('pro_tab_offers'));
+      await tester.ensureVisible(proOffersTab);
+      await tester.pumpAndSettle();
+      await tester.tap(proOffersTab);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(ValueKey<String>('pro_offer_card_${sentOffer.id}')),
+        findsOneWidget,
+      );
+
+      // 2. المالك يحدث النطاق (#1 -> #2) -> يُقفل العرض تلقائياً ويتعطل زر القبول!
+      session.completeSignIn(
+        email: publishedReq.ownerEmail,
+        fullName: publishedReq.ownerName,
+        proState: ProProfileState.none,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('owner_request_card_${publishedReq.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('owner_update_scope_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('scope_clarification_input')),
+        'إضافة ملحق علوي 40 متر مربع',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('confirm_scope_update_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('open_offers_comparison_header_btn')),
+      );
+      await tester.pumpAndSettle();
+      final acceptBtnFinder =
+          find.byKey(ValueKey<String>('comparison_accept_btn_${sentOffer.id}'));
+      await tester.ensureVisible(acceptBtnFinder);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(acceptBtnFinder).onPressed, isNull);
+      expect(
+        find.text('مقفل — بانتظار تأكيد المهني للنطاق #2'),
+        findsOneWidget,
+      );
+
+      // 3. المهني يؤكد العرض على النطاق #2 + عرض ثانٍ لمهني آخر -> المالك يقارن ويقبل العرض!
+      await tester.tap(
+        find.byKey(const ValueKey<String>('comparison_back_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('thread_back_btn')));
+      await tester.pumpAndSettle();
+
+      session.completeSignIn(email: 'mimar@bunyan.ye');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(proOffersTab);
+      await tester.pumpAndSettle();
+      await tester.tap(proOffersTab);
+      await tester.pumpAndSettle();
+      final proOfferCard =
+          find.byKey(ValueKey<String>('pro_offer_card_${sentOffer.id}'));
+      await tester.ensureVisible(proOfferCard);
+      await tester.pumpAndSettle();
+      await tester.tap(proOfferCard);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_prepare_offer_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('حدّث المالك النطاق إلى الإصدار #2'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('estimate_send_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      // مهني منافس يقدم عرضاً أيضاً
+      final otherPro = const ProDirectoryRepository()
+          .getAllProfiles()
+          .firstWhere((p) => p.id != activePro.id);
+      requestsRepo.submitOrUpdateOffer(
+        requestId: publishedReq.id,
+        pro: otherPro,
+        currency: OfferCurrency.sar,
+        coverageType: OfferCoverageType.designAndSupervision,
+        pricingMode: OfferPricingMode.lumpSum,
+        lumpSumAmount: 6200,
+        includedScope: 'التنفيذ الكامل',
+        durationDays: 10,
+        milestones: const [
+          OfferMilestone(
+            id: 'ms_other',
+            title: 'تسليم نهائي',
+            percentage: 100,
+            estimatedDays: 10,
+          ),
+        ],
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('thread_back_btn')));
+      await tester.pumpAndSettle();
+      session.completeSignIn(
+        email: publishedReq.ownerEmail,
+        fullName: publishedReq.ownerName,
+        proState: ProProfileState.none,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('owner_request_card_${publishedReq.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('open_offers_comparison_header_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مقارنة عروض الأسعار (2)'), findsOneWidget);
+
+      await tester.ensureVisible(acceptBtnFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(acceptBtnFinder);
+      await tester.pumpAndSettle();
+      expect(
+        requestsRepo.findById(publishedReq.id)!.status,
+        ServiceRequestStatus.offerAccepted,
+      );
+      expect(find.text('تم قبول عرض — جاهز للعقد').evaluate().isNotEmpty ||
+          find.text('مقبول — جاهز للعقد').evaluate().isNotEmpty, isTrue);
     },
   );
 }

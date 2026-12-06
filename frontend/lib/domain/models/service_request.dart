@@ -1,13 +1,17 @@
+import 'price_offer.dart';
+
 /// نوع توجيه طلب الخدمة في الشاشة (08): مباشر لمهني واحد أو منشور للمؤهلين.
 enum ServiceRequestVisibility {
   direct,
   published,
 }
 
-/// حالة طلب الخدمة الأولية حتى مرحلة الرد والمحادثة.
+/// حالة طلب الخدمة عبر المراحل (من الرد والمحادثة إلى عروض الأسعار وقبول العرض).
 enum ServiceRequestStatus {
   awaitingProReply,
   replied,
+  offersReceived,
+  offerAccepted,
 }
 
 /// رسالة محادثة سياقية (`1-to-1`) مرتبطة مباشرة بطلب خدمة محدد.
@@ -20,6 +24,7 @@ class RequestMessage {
     required this.text,
     required this.createdAt,
     this.attachmentName,
+    this.offerId,
     this.isSystemScopeNotice = false,
     this.isReadByOwner = false,
     this.isReadByPro = false,
@@ -32,12 +37,14 @@ class RequestMessage {
   final String text;
   final DateTime createdAt;
   final String? attachmentName;
+  final String? offerId;
   final bool isSystemScopeNotice;
   final bool isReadByOwner;
   final bool isReadByPro;
 
   RequestMessage copyWith({
     String? attachmentName,
+    String? offerId,
     bool? isSystemScopeNotice,
     bool? isReadByOwner,
     bool? isReadByPro,
@@ -50,6 +57,7 @@ class RequestMessage {
       text: text,
       createdAt: createdAt,
       attachmentName: attachmentName ?? this.attachmentName,
+      offerId: offerId ?? this.offerId,
       isSystemScopeNotice: isSystemScopeNotice ?? this.isSystemScopeNotice,
       isReadByOwner: isReadByOwner ?? this.isReadByOwner,
       isReadByPro: isReadByPro ?? this.isReadByPro,
@@ -64,6 +72,7 @@ class RequestMessage {
         'text': text,
         'createdAt': createdAt.toIso8601String(),
         'attachmentName': attachmentName,
+        'offerId': offerId,
         'isSystemScopeNotice': isSystemScopeNotice,
         'isReadByOwner': isReadByOwner,
         'isReadByPro': isReadByPro,
@@ -79,6 +88,7 @@ class RequestMessage {
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
       attachmentName: json['attachmentName'] as String?,
+      offerId: json['offerId'] as String?,
       isSystemScopeNotice: json['isSystemScopeNotice'] as bool? ?? false,
       isReadByOwner: json['isReadByOwner'] as bool? ?? false,
       isReadByPro: json['isReadByPro'] as bool? ?? false,
@@ -113,6 +123,7 @@ class ServiceRequest {
     required this.createdAt,
     this.status = ServiceRequestStatus.awaitingProReply,
     this.messages = const <RequestMessage>[],
+    this.offers = const <PriceOffer>[],
   });
 
   final String id;
@@ -139,6 +150,7 @@ class ServiceRequest {
   final DateTime createdAt;
   final ServiceRequestStatus status;
   final List<RequestMessage> messages;
+  final List<PriceOffer> offers;
 
   String get locationLabel {
     if (directorateName != null && directorateName!.isNotEmpty) {
@@ -150,12 +162,30 @@ class ServiceRequest {
   String get statusLabel => switch (status) {
         ServiceRequestStatus.awaitingProReply => 'بانتظار رد المهني',
         ServiceRequestStatus.replied => 'تم الرد من المهني',
+        ServiceRequestStatus.offersReceived => 'وصلت عروض أسعار',
+        ServiceRequestStatus.offerAccepted => 'تم قبول عرض — بانتظار العقد',
       };
+
+  PriceOffer? findOfferById(String offerId) {
+    for (final offer in offers) {
+      if (offer.id == offerId) return offer;
+    }
+    return null;
+  }
+
+  PriceOffer? findOfferForPro(String? proId) {
+    if (proId == null) return null;
+    for (final offer in offers) {
+      if (offer.proId == proId) return offer;
+    }
+    return null;
+  }
 
   ServiceRequest copyWith({
     ServiceRequestVisibility? visibility,
     ServiceRequestStatus? status,
     List<RequestMessage>? messages,
+    List<PriceOffer>? offers,
     String? attachmentName,
     int? scopeVersion,
     List<String>? scopeHistory,
@@ -185,6 +215,7 @@ class ServiceRequest {
       createdAt: createdAt,
       status: status ?? this.status,
       messages: messages ?? this.messages,
+      offers: offers ?? this.offers,
     );
   }
 
@@ -213,6 +244,7 @@ class ServiceRequest {
         'createdAt': createdAt.toIso8601String(),
         'status': status.name,
         'messages': messages.map((m) => m.toJson()).toList(),
+        'offers': offers.map((o) => o.toJson()).toList(),
       };
 
   factory ServiceRequest.fromJson(Map<String, dynamic> json) {
@@ -221,6 +253,7 @@ class ServiceRequest {
     final rawSpecs = json['quickSpecs'] as List<dynamic>? ?? const [];
     final rawHistory = json['scopeHistory'] as List<dynamic>? ?? const [];
     final rawMsgs = json['messages'] as List<dynamic>? ?? const [];
+    final rawOffers = json['offers'] as List<dynamic>? ?? const [];
     return ServiceRequest(
       id: json['id'] as String? ?? '',
       ownerEmail: json['ownerEmail'] as String? ?? '',
@@ -255,6 +288,10 @@ class ServiceRequest {
       messages: rawMsgs
           .whereType<Map<String, dynamic>>()
           .map(RequestMessage.fromJson)
+          .toList(),
+      offers: rawOffers
+          .whereType<Map<String, dynamic>>()
+          .map(PriceOffer.fromJson)
           .toList(),
     );
   }

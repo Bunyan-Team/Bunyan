@@ -3,12 +3,15 @@ import 'package:flutter/services.dart';
 
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
+import '../../../../domain/models/price_offer.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/bunyan_status_badge.dart';
 import '../../auth/view_models/auth_session_controller.dart';
+import 'estimate_composer_screen.dart';
+import 'offer_comparison_screen.dart';
 
 /// شاشة تفاصيل الفرصة/الطلب والمحادثة السياقية المرتبطة به (`1-to-1`):
 /// - مستوحاة من شاشات Houzz Pro على الهاتف (`M14 Lead Overview` + `M17 Lead Thread`).
@@ -168,122 +171,53 @@ class _RequestDetailsThreadScreenState
     }
   }
 
-  Future<void> _openPrepareOfferPreview(ServiceRequest req) async {
+  Future<void> _openEstimateComposer(
+    ServiceRequest req,
+    PriceOffer? existingOffer,
+  ) async {
+    final pro = widget.activeProProfile;
+    if (pro == null) return;
     FocusScope.of(context).unfocus();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetCtx) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.request_quote_outlined,
-                    size: 22,
-                    color: BunyanColors.primary800,
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'تجهيز عرض السعر للفرصة',
-                      style: TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w700,
-                        color: BunyanColors.inkPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'إغلاق',
-                    onPressed: () => Navigator.of(sheetCtx).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const Divider(),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: BunyanColors.scaffoldBg,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: BunyanColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      req.workType,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: BunyanColors.inkPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'المالك: ${req.ownerName} • ${req.locationLabel}',
-                      style: const TextStyle(
-                        fontSize: 12.4,
-                        color: BunyanColors.inkMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: BunyanColors.primary50,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'مرتبط بـ النطاق #${req.scopeVersion}',
-                        style: const TextStyle(
-                          fontSize: 11.8,
-                          fontWeight: FontWeight.w700,
-                          color: BunyanColors.primary800,
-                          fontFeatures: BunyanTypography.tabularNums,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'سيتم تفعيل محرر عروض الأسعار التفصيلي (اختيار العملة ر.ي / ر.س / \$، المقطوعية أو التمتير بالوحدة، والمراحل التنفيذية) في المرحلة 2 مباشرة. يمكنك الآن استيضاح أي تفاصيل ناقصة من المالك قبل التسعير.',
-                style: TextStyle(
-                  fontSize: 12.8,
-                  height: 1.5,
-                  color: BunyanColors.inkMuted,
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                key: const ValueKey<String>('offer_sheet_ask_owner_btn'),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 44),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                onPressed: () {
-                  Navigator.of(sheetCtx).pop();
-                  _messageFocusNode.requestFocus();
-                },
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
-                label: const Text('استفسر من المالك أولاً'),
-              ),
-            ],
+    final savedOffer = await Navigator.of(context).push<PriceOffer>(
+      BunyanPageRoute<PriceOffer>(
+        style: BunyanTransitionStyle.slideUpModal,
+        fullscreenDialog: true,
+        builder: (ctx) => EstimateComposerScreen(
+          request: req,
+          proProfile: pro,
+          requestsRepository: widget.requestsRepository,
+          proContractTemplateName: widget.session.proDraft.contractTemplateName,
+          proEmail: widget.session.userEmail ?? '',
+          existingOffer: existingOffer,
+        ),
+      ),
+    );
+    if (savedOffer != null && mounted) {
+      _scrollToBottom();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: BunyanColors.primary900,
+            content: Text(
+              'تم إرسال عرض السعر (${savedOffer.code}) بقيمة ${savedOffer.formattedTotal}.',
+              style: const TextStyle(color: Colors.white, fontSize: 12.8),
+            ),
           ),
+        );
+    }
+  }
+
+  void _openOffersComparison(ServiceRequest req) {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (ctx) => OfferComparisonScreen(
+          requestId: req.id,
+          requestsRepository: widget.requestsRepository,
+          isOwnerView: !_actingAsPro,
         ),
       ),
     );
@@ -310,7 +244,9 @@ class _RequestDetailsThreadScreenState
 
         final asPro = _actingAsPro;
         final isDirect = req.visibility == ServiceRequestVisibility.direct;
-        final isReplied = req.status == ServiceRequestStatus.replied;
+        final isReplied = req.status != ServiceRequestStatus.awaitingProReply;
+        final proOffer =
+            asPro ? req.findOfferForPro(widget.activeProProfile?.id) : null;
         final hasProReplied =
             req.messages.any((m) => m.isFromPro && !m.isSystemScopeNotice);
         final showQuickReplies =
@@ -672,33 +608,101 @@ class _RequestDetailsThreadScreenState
                     ),
                     const SizedBox(height: 10),
                     if (asPro)
-                      FilledButton.icon(
-                        key: const ValueKey<String>('pro_prepare_offer_btn'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: BunyanColors.primary800,
-                          minimumSize: const Size(double.infinity, 40),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                        onPressed: () => _openPrepareOfferPreview(req),
-                        icon: const Icon(
-                          Icons.request_quote_outlined,
-                          size: 18,
-                        ),
-                        label: const Text(
-                          'قدّم عرض سعر',
-                          style: TextStyle(
-                            fontSize: 13.2,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      )
+                      proOffer?.status == PriceOfferStatus.accepted
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: BunyanColors.verifiedBg,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: BunyanColors.verifiedBorder,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    size: 18,
+                                    color: BunyanColors.verifiedInk,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'تم قبول عرضك (${proOffer!.formattedTotal}) — جاهز للعقد.',
+                                      style: const TextStyle(
+                                        fontSize: 12.6,
+                                        fontWeight: FontWeight.w700,
+                                        color: BunyanColors.verifiedInk,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : FilledButton.icon(
+                              key: const ValueKey<String>(
+                                'pro_prepare_offer_btn',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: BunyanColors.primary800,
+                                minimumSize: const Size(double.infinity, 40),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                              onPressed: () =>
+                                  _openEstimateComposer(req, proOffer),
+                              icon: const Icon(
+                                Icons.request_quote_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                proOffer == null
+                                    ? 'قدّم عرض سعر'
+                                    : (proOffer.isOutdatedForScope(
+                                        req.scopeVersion,
+                                      )
+                                        ? 'تأكيد العرض للنطاق #${req.scopeVersion}'
+                                        : 'تعديل أو تأكيد عرض السعر'),
+                                style: const TextStyle(
+                                  fontSize: 13.2,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            )
                     else
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                          if (req.offers.isNotEmpty)
+                            FilledButton.icon(
+                              key: const ValueKey<String>(
+                                'open_offers_comparison_header_btn',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: BunyanColors.primary800,
+                                minimumSize: const Size(0, 38),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                              onPressed: () => _openOffersComparison(req),
+                              icon: const Icon(
+                                Icons.compare_arrows_rounded,
+                                size: 17,
+                              ),
+                              label: Text(
+                                'مقارنة العروض (${req.offers.length})',
+                                style: const TextStyle(
+                                  fontSize: 12.4,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           if (isDirect)
                             OutlinedButton.icon(
                               key:
@@ -758,7 +762,7 @@ class _RequestDetailsThreadScreenState
                 ),
               ),
 
-              // 2. سجل المحادثة المرتبط بهذا الطلب + بطاقات تحديث النطاق
+              // 2. سجل المحادثة المرتبط بهذا الطلب + بطاقات تحديث النطاق + بطاقات عروض الأسعار
               Expanded(
                 child: ListView.builder(
                   controller: _scrollController,
@@ -772,6 +776,25 @@ class _RequestDetailsThreadScreenState
                         child: _ScopeNoticeTimelineCard(
                           message: msg,
                           timeLabel: _formatTime(msg.createdAt),
+                        ),
+                      );
+                    }
+
+                    final linkedOffer = msg.offerId != null
+                        ? req.findOfferById(msg.offerId!)
+                        : null;
+                    if (linkedOffer != null) {
+                      return BunyanEntranceItem(
+                        index: idx,
+                        child: _ThreadOfferCard(
+                          offer: linkedOffer,
+                          currentScopeVersion: req.scopeVersion,
+                          asPro: asPro,
+                          timeLabel: _formatTime(msg.createdAt),
+                          onProEditOffer: () =>
+                              _openEstimateComposer(req, linkedOffer),
+                          onOwnerOpenComparison: () =>
+                              _openOffersComparison(req),
                         ),
                       );
                     }
@@ -1385,6 +1408,168 @@ class _UpdateScopeSheetState extends State<_UpdateScopeSheet> {
           ),
         ],
         ),
+      ),
+    );
+  }
+}
+
+class _ThreadOfferCard extends StatelessWidget {
+  const _ThreadOfferCard({
+    required this.offer,
+    required this.currentScopeVersion,
+    required this.asPro,
+    required this.timeLabel,
+    required this.onProEditOffer,
+    required this.onOwnerOpenComparison,
+  });
+
+  final PriceOffer offer;
+  final int currentScopeVersion;
+  final bool asPro;
+  final String timeLabel;
+  final VoidCallback onProEditOffer;
+  final VoidCallback onOwnerOpenComparison;
+
+  @override
+  Widget build(BuildContext context) {
+    final isAccepted = offer.status == PriceOfferStatus.accepted;
+    final isDeclined = offer.status == PriceOfferStatus.declined;
+    final isOutdated = offer.isOutdatedForScope(currentScopeVersion);
+
+    final (statusText, badgeType) = isAccepted
+        ? ('تم قبول العرض — جاهز للعقد', BunyanBadgeType.verified)
+        : isDeclined
+            ? ('مغلق', BunyanBadgeType.info)
+            : isOutdated
+                ? ('يحتاج تأكيد النطاق المحدّث', BunyanBadgeType.warning)
+                : ('مطابق للنطاق #$currentScopeVersion', BunyanBadgeType.info);
+
+    return Container(
+      key: ValueKey<String>('thread_offer_card_${offer.id}'),
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: BunyanColors.cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isAccepted
+              ? BunyanColors.verifiedBorder
+              : (isOutdated
+                  ? BunyanColors.warningBorder
+                  : BunyanColors.primary800.withValues(alpha: 0.3)),
+          width: isAccepted ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.request_quote_outlined,
+                    size: 16,
+                    color: BunyanColors.primary800,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'عرض سعر • ${offer.code}',
+                    style: const TextStyle(
+                      fontSize: 12.2,
+                      fontWeight: FontWeight.w700,
+                      color: BunyanColors.primary800,
+                      fontFeatures: BunyanTypography.tabularNums,
+                    ),
+                  ),
+                ],
+              ),
+              BunyanStatusBadge(label: statusText, type: badgeType),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  offer.proName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.4,
+                    fontWeight: FontWeight.w700,
+                    color: BunyanColors.inkPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                offer.formattedTotal,
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                  color: BunyanColors.primary800,
+                  fontFeatures: BunyanTypography.tabularNums,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${offer.coverageType.shortLabel} • ${offer.durationDays} يوم • ${offer.milestones.length} مراحل تسليم • $timeLabel',
+            style: const TextStyle(
+              fontSize: 11.6,
+              color: BunyanColors.inkMuted,
+              fontFeatures: BunyanTypography.tabularNums,
+            ),
+          ),
+          if (!isAccepted && !isDeclined) ...[
+            const SizedBox(height: 10),
+            if (asPro)
+              OutlinedButton.icon(
+                key: ValueKey<String>('thread_offer_edit_${offer.id}'),
+                onPressed: onProEditOffer,
+                icon: Icon(
+                  isOutdated ? Icons.refresh_rounded : Icons.edit_outlined,
+                  size: 16,
+                ),
+                label: Text(
+                  isOutdated
+                      ? 'تحديث وتأكيد للنطاق #$currentScopeVersion'
+                      : 'تعديل العرض',
+                  style: const TextStyle(
+                    fontSize: 12.4,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              )
+            else
+              FilledButton.icon(
+                key: ValueKey<String>('thread_offer_compare_${offer.id}'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: BunyanColors.primary800,
+                  minimumSize: const Size(double.infinity, 38),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                onPressed: onOwnerOpenComparison,
+                icon: const Icon(Icons.compare_arrows_rounded, size: 17),
+                label: Text(
+                  isOutdated
+                      ? 'عرض التفاصيل (بانتظار تأكيد المهني)'
+                      : 'مقارنة وقبول العرض',
+                  style: const TextStyle(
+                    fontSize: 12.6,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }

@@ -5,6 +5,7 @@ import '../../../../data/repositories/pro_directory_repository.dart';
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../data/repositories/yemen_locations_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
+import '../../../../domain/models/price_offer.dart';
 import '../../../../domain/models/pro_profile_draft.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
@@ -461,6 +462,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
     final publishedCount = incomingRequests
         .where((r) => r.visibility == ServiceRequestVisibility.published)
         .length;
+    final proOffers = widget.requestsRepository.offersByPro(activePro?.id);
 
     final filteredLeads = switch (_leadFilter) {
       _ProLeadFilter.all => incomingRequests,
@@ -557,10 +559,10 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: _ProKpiTile(
                 label: 'عروض الأسعار',
-                value: '0',
+                value: '${proOffers.length}',
               ),
             ),
             const SizedBox(width: 8),
@@ -591,7 +593,9 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
               ),
               _WorkspaceTabChip(
                 tabKey: const ValueKey<String>('pro_tab_offers'),
-                label: 'عروض الأسعار',
+                label: proOffers.isNotEmpty
+                    ? 'عروض الأسعار (${proOffers.length})'
+                    : 'عروض الأسعار',
                 selected: _selectedTab == _BusinessWorkspaceTab.offers,
                 onTap: () => _selectWorkspaceTab(_BusinessWorkspaceTab.offers),
               ),
@@ -634,15 +638,21 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                   publishedCount: publishedCount,
                   fallbackBusinessName: fallbackBusinessName,
                 ),
-              _BusinessWorkspaceTab.offers => _WorkspaceEmptyStateCard(
-                  icon: Icons.request_quote_outlined,
-                  title: 'لا توجد عروض أسعار مرسلة بعد',
-                  subtitle:
-                      'افتح أي فرصة واردة من تبويب «الفرص الواردة» واضغط «قدّم عرض سعر» لإرسال عرضك المفصل للمالك.',
-                  ctaLabel: 'الانتقال إلى الفرص الواردة',
-                  onCtaTap: () =>
-                      _selectWorkspaceTab(_BusinessWorkspaceTab.leads),
-                ),
+              _BusinessWorkspaceTab.offers => proOffers.isEmpty
+                  ? _WorkspaceEmptyStateCard(
+                      icon: Icons.request_quote_outlined,
+                      title: 'لا توجد عروض أسعار مرسلة بعد',
+                      subtitle:
+                          'افتح أي فرصة واردة من تبويب «الفرص الواردة» واضغط «قدّم عرض سعر» لإرسال عرضك المفصل للمالك.',
+                      ctaLabel: 'الانتقال إلى الفرص الواردة',
+                      onCtaTap: () =>
+                          _selectWorkspaceTab(_BusinessWorkspaceTab.leads),
+                    )
+                  : _buildOffersSection(
+                      context: context,
+                      proOffers: proOffers,
+                      activePro: activePro,
+                    ),
               _BusinessWorkspaceTab.projects => _WorkspaceEmptyStateCard(
                   icon: Icons.engineering_outlined,
                   title: 'لا توجد مشاريع جارية حالياً',
@@ -825,6 +835,37 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
             ),
             const SizedBox(height: 10),
           ],
+      ],
+    );
+  }
+
+  Widget _buildOffersSection({
+    required BuildContext context,
+    required List<PriceOffer> proOffers,
+    required DirectoryProProfile? activePro,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < proOffers.length; i++) ...[
+          BunyanEntranceItem(
+            index: i,
+            child: _ProOfferListCard(
+              offer: proOffers[i],
+              request: widget.requestsRepository.findById(
+                proOffers[i].requestId,
+              ),
+              onTap: () {
+                final req =
+                    widget.requestsRepository.findById(proOffers[i].requestId);
+                if (req != null) {
+                  _openLeadThread(context, req, activePro);
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
       ],
     );
   }
@@ -1067,7 +1108,7 @@ class _IncomingLeadCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDirect = request.visibility == ServiceRequestVisibility.direct;
-    final hasProReply = request.status == ServiceRequestStatus.replied;
+    final hasProReply = request.status != ServiceRequestStatus.awaitingProReply;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -1254,6 +1295,124 @@ class _IncomingLeadCard extends StatelessWidget {
                         color: BunyanColors.primary800,
                       ),
                     ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProOfferListCard extends StatelessWidget {
+  const _ProOfferListCard({
+    required this.offer,
+    required this.request,
+    required this.onTap,
+  });
+
+  final PriceOffer offer;
+  final ServiceRequest? request;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentScope = request?.scopeVersion ?? offer.scopeVersionAtSubmit;
+    final isOutdated = offer.isOutdatedForScope(currentScope);
+    final isAccepted = offer.status == PriceOfferStatus.accepted;
+    final isDeclined = offer.status == PriceOfferStatus.declined;
+
+    final (statusLabel, badgeType) = isAccepted
+        ? ('مقبول — جاهز للعقد', BunyanBadgeType.verified)
+        : isDeclined
+            ? ('مغلق', BunyanBadgeType.info)
+            : isOutdated
+                ? ('يحتاج تأكيد النطاق #$currentScope', BunyanBadgeType.warning)
+                : ('مُرسل • النطاق #$currentScope', BunyanBadgeType.info);
+
+    return Card(
+      child: InkWell(
+        key: ValueKey<String>('pro_offer_card_${offer.id}'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    offer.code,
+                    style: const TextStyle(
+                      fontSize: 12.2,
+                      fontWeight: FontWeight.w700,
+                      color: BunyanColors.primary800,
+                      fontFeatures: BunyanTypography.tabularNums,
+                    ),
+                  ),
+                  BunyanStatusBadge(label: statusLabel, type: badgeType),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      offer.workType,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.2,
+                        fontWeight: FontWeight.w700,
+                        color: BunyanColors.inkPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    offer.formattedTotal,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: BunyanColors.primary800,
+                      fontFeatures: BunyanTypography.tabularNums,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'المالك: ${offer.ownerName} • ${offer.durationDays} يوم • ${offer.milestones.length} مراحل',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: BunyanColors.inkMuted,
+                  fontFeatures: BunyanTypography.tabularNums,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    isOutdated
+                        ? 'تحديث وتأكيد العرض'
+                        : 'فتح المحادثة والعرض',
+                    style: const TextStyle(
+                      fontSize: 12.2,
+                      fontWeight: FontWeight.w700,
+                      color: BunyanColors.primary800,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 13,
+                    color: BunyanColors.primary800,
                   ),
                 ],
               ),
