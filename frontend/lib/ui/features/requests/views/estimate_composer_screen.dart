@@ -8,6 +8,7 @@ import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
+import '../../../core/widgets/houzz_pro_widgets.dart';
 
 class _EditableLineItem {
   _EditableLineItem({
@@ -79,11 +80,10 @@ double _parseNumber(String raw) {
   return double.tryParse(buf.toString()) ?? 0;
 }
 
-/// شاشة إعداد ومعاينة وإرسال عرض السعر للمهني (مستوحاة من Houzz Pro M09, M10, M11):
-/// - اختيار العملة اليمنية/الإقليمية (`ر.ي` / `ر.س` / `$`) وتغطية السعر (`مصنعية فقط` / `مصنعية ومواد` / `تصميم وإشراف`).
-/// - التسعير بمقطوعية إجمالية أو تفصيلي بالبنود والكميات بوحدات البناء اليمنية.
-/// - تحديد ما يشمله السعر وما لا يشمله، المدة، وجدول مراحل التسليم التنفيذية (`100%`).
-/// - شريط سفلي ثابت لـ «معاينة» و«إرسال عرض السعر».
+/// شاشة إعداد ومعاينة وإرسال عرض السعر للمهني على طراز مستند Houzz Pro (`M09` و`M10` و`M11`):
+/// - ورقة مستند بيضاء نقية بدون بطاقات مرقّمة أو ضوضاء بصرية.
+/// - زر إضافة بند دائري داكن (`M09`) + شريط إضافة بند، وصندوق إجمالي رمادي هادئ (`M10`).
+/// - حساب حي لمبلغ كل دفعة وموعدها (`5,000 ر.س • 50%`) في بطاقات مراحل التسليم (`M10`).
 class EstimateComposerScreen extends StatefulWidget {
   const EstimateComposerScreen({
     required this.request,
@@ -273,7 +273,7 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
       _milestones.add(
         _EditableMilestone(
           id: 'ms_${_seed++}',
-          title: 'المرحلة $nextIndex',
+          title: 'الدفعة $nextIndex',
           pctText: '0',
           daysText: '7',
         ),
@@ -412,6 +412,10 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (sheetCtx) => _EstimatePreviewSheet(
         offer: preview,
         onSendFromPreview: () {
@@ -457,67 +461,43 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
     final isScopeOutdated = isUpdating &&
         widget.existingOffer!.isOutdatedForScope(widget.request.scopeVersion);
     final pctSum = _milestonesPercentageSum;
+    final liveTotal = _computedTotal;
 
     return Scaffold(
-      backgroundColor: BunyanColors.scaffoldBg,
+      backgroundColor: Colors.white,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        backgroundColor: BunyanColors.cardBg,
+        backgroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0.5,
+        shape: const Border(
+          bottom: BorderSide(color: BunyanColors.proBorder),
+        ),
         leading: IconButton(
           key: const ValueKey<String>('estimate_close_btn'),
           tooltip: 'إغلاق',
           onPressed: () => Navigator.of(context).pop(),
           icon: const Icon(
             Icons.close_rounded,
-            color: BunyanColors.inkPrimary,
+            color: BunyanColors.proCharcoal,
           ),
         ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              isUpdating ? 'تحديث وتأكيد عرض السعر' : 'إعداد عرض السعر',
-              style: const TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w700,
-                color: BunyanColors.inkPrimary,
-              ),
-            ),
-            Text(
-              '${widget.request.workType} • ${widget.request.ownerName}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.6,
-                color: BunyanColors.inkMuted,
-              ),
-            ),
-          ],
+        title: Text(
+          isUpdating ? 'تحديث وتأكيد عرض السعر' : 'إعداد عرض السعر',
+          style: const TextStyle(
+            fontSize: 15.2,
+            fontWeight: FontWeight.w800,
+            color: BunyanColors.proCharcoal,
+          ),
         ),
+        centerTitle: true,
         actions: [
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 12),
             child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: BunyanColors.primary50,
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(
-                    color: BunyanColors.primary800.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: Text(
-                  'النطاق #${widget.request.scopeVersion}',
-                  style: const TextStyle(
-                    fontSize: 11.2,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.primary800,
-                    fontFeatures: BunyanTypography.tabularNums,
-                  ),
-                ),
+              child: HouzzDotPill(
+                label: 'النطاق #${widget.request.scopeVersion}',
+                dotColor: BunyanColors.proBlue,
               ),
             ),
           ),
@@ -532,555 +512,546 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: ListView(
                   controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
                   children: [
                     if (isScopeOutdated) ...[
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: BunyanColors.warningBg,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: BunyanColors.warningBorder),
-                        ),
-                        child: Row(
+                      HouzzStripeTile(
+                        stripeColor: BunyanColors.proAmber,
+                        backgroundColor: const Color(0xFFFEF8EC),
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.lock_clock_outlined,
-                              size: 20,
-                              color: BunyanColors.warningInk,
+                            Text(
+                              'حدّث المالك النطاق إلى الإصدار #${widget.request.scopeVersion}',
+                              style: const TextStyle(
+                                fontSize: 12.8,
+                                fontWeight: FontWeight.w800,
+                                color: BunyanColors.warningInk,
+                              ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'حدّث المالك النطاق إلى الإصدار #${widget.request.scopeVersion}',
-                                    style: const TextStyle(
-                                      fontSize: 12.8,
-                                      fontWeight: FontWeight.w700,
-                                      color: BunyanColors.warningInk,
-                                    ),
-                                  ),
-                                  if (widget.request.scopeHistory.isNotEmpty) ...[
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      'التحديث: ${widget.request.scopeHistory.last}',
-                                      style: const TextStyle(
-                                        fontSize: 12.2,
-                                        height: 1.4,
-                                        color: BunyanColors.warningInk,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 3),
-                                  const Text(
-                                    'راجع السعر والمدة ثم أعد إرسال العرض لتفعيله عند المالك.',
-                                    style: TextStyle(
-                                      fontSize: 11.6,
-                                      color: BunyanColors.warningInk,
-                                    ),
-                                  ),
-                                ],
+                            if (widget.request.scopeHistory.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                'التحديث: ${widget.request.scopeHistory.last}',
+                                style: const TextStyle(
+                                  fontSize: 12.2,
+                                  height: 1.4,
+                                  color: BunyanColors.warningInk,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 3),
+                            const Text(
+                              'راجع السعر والمدة ثم أعد إرسال العرض لتفعيله عند المالك.',
+                              style: TextStyle(
+                                fontSize: 11.6,
+                                color: BunyanColors.warningInk,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                     ],
 
                     if (_validationError != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: BunyanColors.dangerBg,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: BunyanColors.dangerBorder),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.error_outline_rounded,
-                              size: 18,
-                              color: BunyanColors.dangerInk,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _validationError!,
-                                style: const TextStyle(
-                                  fontSize: 12.4,
-                                  fontWeight: FontWeight.w600,
-                                  color: BunyanColors.dangerInk,
-                                ),
-                              ),
-                            ),
-                          ],
+                      HouzzStripeTile(
+                        stripeColor: BunyanColors.dangerInk,
+                        backgroundColor: BunyanColors.dangerBg,
+                        child: Text(
+                          _validationError!,
+                          style: const TextStyle(
+                            fontSize: 12.4,
+                            fontWeight: FontWeight.w700,
+                            color: BunyanColors.dangerInk,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                     ],
 
-                    // 1. العملة وطبيعة التغطية
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text(
-                              '1. العملة وطبيعة السعر',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: BunyanColors.inkPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'العملة المعتمدة للعرض',
-                              style: TextStyle(
-                                fontSize: 12.4,
-                                fontWeight: FontWeight.w600,
-                                color: BunyanColors.inkMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                for (final curr in OfferCurrency.values) ...[
-                                  Expanded(
-                                    child: _SelectableOptionPill(
-                                      pillKey: ValueKey<String>(
-                                        'offer_currency_${curr.name}',
-                                      ),
-                                      label: '${curr.symbol} ${curr.label}',
-                                      selected: _currency == curr,
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        setState(() => _currency = curr);
-                                      },
-                                    ),
-                                  ),
-                                  if (curr != OfferCurrency.usd)
-                                    const SizedBox(width: 6),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              'ما نوع التغطية؟',
-                              style: TextStyle(
-                                fontSize: 12.4,
-                                fontWeight: FontWeight.w600,
-                                color: BunyanColors.inkMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final cov in OfferCoverageType.values)
-                                  ChoiceChip(
-                                    key: ValueKey<String>(
-                                      'offer_coverage_${cov.name}',
-                                    ),
-                                    label: Text(
-                                      cov.label,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: _coverageType == cov
-                                            ? Colors.white
-                                            : BunyanColors.inkPrimary,
-                                      ),
-                                    ),
-                                    selected: _coverageType == cov,
-                                    selectedColor: BunyanColors.primary800,
-                                    backgroundColor: BunyanColors.scaffoldBg,
-                                    checkmarkColor: Colors.white,
-                                    onSelected: (_) {
-                                      HapticFeedback.selectionClick();
-                                      setState(() => _coverageType = cov);
-                                    },
-                                  ),
-                              ],
-                            ),
-                          ],
+                    // ترويسة المستند على طراز Houzz Pro (`M09`)
+                    Row(
+                      children: [
+                        HouzzDotPill(
+                          label: isUpdating ? 'قيد التحديث' : 'مسودة',
+                          dotColor: isUpdating
+                              ? BunyanColors.proAmber
+                              : BunyanColors.inkHint,
                         ),
+                        const SizedBox(width: 8),
+                        Text(
+                          widget.existingOffer?.code ?? 'عرض سعر جديد',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: BunyanColors.inkMuted,
+                            fontFeatures: BunyanTypography.tabularNums,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      widget.request.workType,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: BunyanColors.proCharcoal,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'للمالك: ${widget.request.ownerName} • ${widget.request.locationLabel}',
+                      style: const TextStyle(
+                        fontSize: 12.6,
+                        color: BunyanColors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // شريط العملة والتغطية بخط نظيف بدون عناوين مرقمة
+                    Row(
+                      children: [
+                        for (final curr in OfferCurrency.values) ...[
+                          Expanded(
+                            child: _CompactChoicePill(
+                              pillKey: ValueKey<String>(
+                                'offer_currency_${curr.name}',
+                              ),
+                              label: '${curr.symbol} ${curr.label}',
+                              selected: _currency == curr,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _currency = curr);
+                              },
+                            ),
+                          ),
+                          if (curr != OfferCurrency.usd)
+                            const SizedBox(width: 6),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final cov in OfferCoverageType.values)
+                          _CompactChoicePill(
+                            pillKey: ValueKey<String>(
+                              'offer_coverage_${cov.name}',
+                            ),
+                            label: cov.label,
+                            selected: _coverageType == cov,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _coverageType = cov);
+                            },
+                          ),
+                      ],
+                    ),
+
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 18),
+                      child: Divider(color: BunyanColors.proBorder, height: 1),
+                    ),
+
+                    // قسم البنود والتسعير (`M09` + `M10`)
+                    Row(
+                      children: [
+                        const Text(
+                          'البنود والتسعير',
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: BunyanColors.proCharcoal,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (_pricingMode == OfferPricingMode.itemizedUnits)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: _addLineItem,
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: const BoxDecoration(
+                                color: BunyanColors.proCharcoal,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.add_rounded,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(3.5),
+                      decoration: BoxDecoration(
+                        color: BunyanColors.proSquircleBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _ModeTabButton(
+                              btnKey: const ValueKey<String>(
+                                'pricing_mode_lumpSum',
+                              ),
+                              label: OfferPricingMode.lumpSum.label,
+                              selected: _pricingMode == OfferPricingMode.lumpSum,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _pricingMode = OfferPricingMode.lumpSum;
+                                  _validationError = null;
+                                });
+                              },
+                            ),
+                          ),
+                          Expanded(
+                            child: _ModeTabButton(
+                              btnKey: const ValueKey<String>(
+                                'pricing_mode_itemized',
+                              ),
+                              label: OfferPricingMode.itemizedUnits.label,
+                              selected:
+                                  _pricingMode == OfferPricingMode.itemizedUnits,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _pricingMode = OfferPricingMode.itemizedUnits;
+                                  _validationError = null;
+                                });
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
-
-                    // 2. أسلوب التسعير والبنود + بطاقة الإجمالي الحي (M09 + M10)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text(
-                              '2. التسعير والبنود',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: BunyanColors.inkPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: BunyanColors.subtleBg,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: _ModeTabButton(
-                                      btnKey: const ValueKey<String>(
-                                        'pricing_mode_lumpSum',
-                                      ),
-                                      label: OfferPricingMode.lumpSum.label,
-                                      selected: _pricingMode ==
-                                          OfferPricingMode.lumpSum,
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        setState(() {
-                                          _pricingMode =
-                                              OfferPricingMode.lumpSum;
-                                          _validationError = null;
-                                        });
-                                      },
-                                    ),
+                    AnimatedSize(
+                      duration: BunyanMotion.fast,
+                      curve: BunyanMotion.curve,
+                      alignment: Alignment.topCenter,
+                      child: _pricingMode == OfferPricingMode.lumpSum
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'القيمة الإجمالية (${_currency.symbol}) *',
+                                  style: const TextStyle(
+                                    fontSize: 12.4,
+                                    fontWeight: FontWeight.w700,
+                                    color: BunyanColors.proCharcoal,
                                   ),
-                                  Expanded(
-                                    child: _ModeTabButton(
-                                      btnKey: const ValueKey<String>(
-                                        'pricing_mode_itemized',
-                                      ),
-                                      label:
-                                          OfferPricingMode.itemizedUnits.label,
-                                      selected: _pricingMode ==
-                                          OfferPricingMode.itemizedUnits,
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        setState(() {
-                                          _pricingMode =
-                                              OfferPricingMode.itemizedUnits;
-                                          _validationError = null;
-                                        });
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            AnimatedSize(
-                              duration: BunyanMotion.fast,
-                              curve: BunyanMotion.curve,
-                              alignment: Alignment.topCenter,
-                              child: _pricingMode == OfferPricingMode.lumpSum
-                                  ? Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Text(
-                                          'المبلغ الإجمالي (${_currency.symbol}) *',
-                                          style: const TextStyle(
-                                            fontSize: 12.6,
-                                            fontWeight: FontWeight.w600,
-                                            color: BunyanColors.inkPrimary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Directionality(
-                                          textDirection: TextDirection.ltr,
-                                          child: TextField(
-                                            key: const ValueKey<String>(
-                                              'estimate_lump_sum_input',
-                                            ),
-                                            controller: _lumpSumController,
-                                            keyboardType: const TextInputType
-                                                .numberWithOptions(
-                                              decimal: true,
-                                            ),
-                                            style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w700,
-                                              fontFeatures:
-                                                  BunyanTypography.tabularNums,
-                                            ),
-                                            decoration: InputDecoration(
-                                              hintText: 'مثال: 15000',
-                                              suffixText: _currency.symbol,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        for (var i = 0;
-                                            i < _items.length;
-                                            i++) ...[
-                                          _LineItemEditorCard(
-                                            index: i,
-                                            item: _items[i],
-                                            currencySymbol: _currency.symbol,
-                                            canDelete: _items.length > 1,
-                                            onChanged: () => setState(() {}),
-                                            onUnitChanged: (val) =>
-                                                setState(() {
-                                              _items[i].unit = val;
-                                            }),
-                                            onDelete: () => _removeLineItem(i),
-                                          ),
-                                          const SizedBox(height: 8),
-                                        ],
-                                        OutlinedButton.icon(
-                                          key: const ValueKey<String>(
-                                            'add_estimate_item_btn',
-                                          ),
-                                          onPressed: _addLineItem,
-                                          icon: const Icon(
-                                            Icons.add_rounded,
-                                            size: 18,
-                                          ),
-                                          label: const Text('إضافة بند تسعير'),
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                            const SizedBox(height: 14),
-                            // بطاقة الإجمالي الحي (M10)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: BunyanColors.primary50,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: BunyanColors.primary800
-                                      .withValues(alpha: 0.25),
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'إجمالي العرض',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: BunyanColors.primary900,
-                                        ),
-                                      ),
-                                      Text(
-                                        _coverageType.shortLabel,
-                                        style: const TextStyle(
-                                          fontSize: 11.4,
-                                          color: BunyanColors.inkMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Text(
-                                    '${formatBunyanAmount(_computedTotal)} ${_currency.symbol}',
+                                const SizedBox(height: 6),
+                                Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: TextField(
                                     key: const ValueKey<String>(
-                                      'estimate_live_total_text',
+                                      'estimate_lump_sum_input',
+                                    ),
+                                    controller: _lumpSumController,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
                                     ),
                                     style: const TextStyle(
-                                      fontSize: 18.5,
+                                      fontSize: 17,
                                       fontWeight: FontWeight.w800,
-                                      color: BunyanColors.primary800,
                                       fontFeatures:
                                           BunyanTypography.tabularNums,
                                     ),
+                                    decoration: InputDecoration(
+                                      hintText: '15000',
+                                      suffixText: _currency.symbol,
+                                      filled: true,
+                                      fillColor: BunyanColors.proTileBg,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < _items.length; i++) ...[
+                                  _LineItemRow(
+                                    index: i,
+                                    item: _items[i],
+                                    currencySymbol: _currency.symbol,
+                                    canDelete: _items.length > 1,
+                                    onChanged: () => setState(() {}),
+                                    onUnitChanged: (val) => setState(() {
+                                      _items[i].unit = val;
+                                    }),
+                                    onDelete: () => _removeLineItem(i),
+                                  ),
+                                  const Divider(
+                                    color: BunyanColors.proBorder,
+                                    height: 20,
                                   ),
                                 ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // 3. المشمول، المستثنى، والمدة المتوقعة
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Text(
-                              '3. النطاق والمدة المتوقعة',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: BunyanColors.inkPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            TextField(
-                              key: const ValueKey<String>(
-                                'estimate_included_input',
-                              ),
-                              controller: _includedController,
-                              maxLines: 3,
-                              decoration: const InputDecoration(
-                                labelText: 'ما يشمله العرض *',
-                                hintText:
-                                    'مثال: التأسيس، الاختبار، والنظافة بعد التسليم',
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            TextField(
-                              key: const ValueKey<String>(
-                                'estimate_excluded_input',
-                              ),
-                              controller: _excludedController,
-                              maxLines: 2,
-                              decoration: const InputDecoration(
-                                labelText: 'ما لا يشمله العرض (اختياري)',
-                                hintText:
-                                    'مثال: لا يشمل قيمة المواد أو رسوم التراخيص الرسمية',
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: TextField(
-                                key: const ValueKey<String>(
-                                  'estimate_duration_input',
+                                OutlinedButton.icon(
+                                  key: const ValueKey<String>(
+                                    'add_estimate_item_btn',
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: BunyanColors.proCharcoal,
+                                    backgroundColor: BunyanColors.proTileBg,
+                                    minimumSize: const Size(double.infinity, 42),
+                                    side: const BorderSide(
+                                      color: BunyanColors.proBorder,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  onPressed: _addLineItem,
+                                  icon: const Icon(Icons.add_rounded, size: 18),
+                                  label: const Text(
+                                    'إضافة بند تسعير',
+                                    style: TextStyle(fontWeight: FontWeight.w700),
+                                  ),
                                 ),
-                                controller: _durationController,
-                                keyboardType: TextInputType.number,
+                              ],
+                            ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // كتلة الإجمالي الهادئة على طراز Houzz Pro (`M10 Totals Box`)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: BunyanColors.proCanvas,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: BunyanColors.proBorder),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'طبيعة التغطية',
+                                style: TextStyle(
+                                  fontSize: 12.6,
+                                  color: BunyanColors.inkMuted,
+                                ),
+                              ),
+                              Text(
+                                _coverageType.shortLabel,
                                 style: const TextStyle(
+                                  fontSize: 12.6,
                                   fontWeight: FontWeight.w700,
-                                  fontFeatures: BunyanTypography.tabularNums,
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'المدة المتوقعة بالأيام *',
-                                  suffixText: 'يوم',
+                                  color: BunyanColors.proCharcoal,
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // 4. مراحل التسليم التنفيذية (Milestones = 100%)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  '4. مراحل التسليم التنفيذية',
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: BunyanColors.inkPrimary,
-                                  ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'المدة المتوقعة (أيام) *',
+                                style: TextStyle(
+                                  fontSize: 12.6,
+                                  color: BunyanColors.inkMuted,
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: pctSum == 100
-                                        ? BunyanColors.verifiedBg
-                                        : BunyanColors.dangerBg,
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                  child: Text(
-                                    'المجموع: $pctSum%',
-                                    style: TextStyle(
-                                      fontSize: 11.4,
-                                      fontWeight: FontWeight.w700,
-                                      color: pctSum == 100
-                                          ? BunyanColors.verifiedInk
-                                          : BunyanColors.dangerInk,
+                              ),
+                              SizedBox(
+                                width: 88,
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'estimate_duration_input',
+                                    ),
+                                    controller: _durationController,
+                                    keyboardType: TextInputType.number,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
                                       fontFeatures:
                                           BunyanTypography.tabularNums,
                                     ),
+                                    decoration: const InputDecoration(
+                                      suffixText: 'يوم',
+                                      isDense: true,
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 8,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'تُنشأ هذه المراحل تلقائياً لمتابعة الإنجاز (0%–100%) والاستلام عند توقيع العقد.',
-                              style: TextStyle(
-                                fontSize: 11.8,
-                                color: BunyanColors.inkMuted,
                               ),
-                            ),
-                            const SizedBox(height: 10),
-                            for (var i = 0; i < _milestones.length; i++) ...[
-                              _MilestoneEditorCard(
-                                index: i,
-                                milestone: _milestones[i],
-                                canDelete: _milestones.length > 1,
-                                onChanged: () => setState(() {}),
-                                onDelete: () => _removeMilestone(i),
-                              ),
-                              const SizedBox(height: 8),
                             ],
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  key: const ValueKey<String>(
-                                    'add_estimate_milestone_btn',
-                                  ),
-                                  onPressed: _addMilestone,
-                                  icon: const Icon(
-                                    Icons.add_task_rounded,
-                                    size: 17,
-                                  ),
-                                  label: const Text('إضافة مرحلة تنفيذية'),
+                          ),
+                          const Divider(
+                            color: BunyanColors.proBorder,
+                            height: 22,
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'الإجمالي',
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: BunyanColors.proCharcoal,
                                 ),
-                                if (_milestones.length > 1)
-                                  TextButton.icon(
-                                    key: const ValueKey<String>(
-                                      'equalize_milestones_btn',
-                                    ),
-                                    onPressed: _equalizeMilestones,
-                                    icon: const Icon(
-                                      Icons.balance_rounded,
-                                      size: 17,
-                                    ),
-                                    label: const Text('توزيع النسب بالتساوي'),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
+                              ),
+                              Text(
+                                '${formatBunyanAmount(liveTotal)} ${_currency.symbol}',
+                                key: const ValueKey<String>(
+                                  'estimate_live_total_text',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: BunyanColors.proCharcoal,
+                                  fontFeatures: BunyanTypography.tabularNums,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
+                    ),
+
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 18),
+                      child: Divider(color: BunyanColors.proBorder, height: 1),
+                    ),
+
+                    // نطاق العرض والمستثنيات
+                    const Text(
+                      'نطاق العرض والمواصفات',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: BunyanColors.proCharcoal,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      key: const ValueKey<String>('estimate_included_input'),
+                      controller: _includedController,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        labelText: 'ما يشمله العرض *',
+                        hintText:
+                            'مثال: التأسيس، الاختبار، والنظافة بعد التسليم',
+                        filled: true,
+                        fillColor: BunyanColors.proTileBg,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      key: const ValueKey<String>('estimate_excluded_input'),
+                      controller: _excludedController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        labelText: 'ما لا يشمله العرض (اختياري)',
+                        hintText:
+                            'مثال: لا يشمل قيمة المواد أو رسوم التراخيص الرسمية',
+                        filled: true,
+                        fillColor: BunyanColors.proTileBg,
+                      ),
+                    ),
+
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 18),
+                      child: Divider(color: BunyanColors.proBorder, height: 1),
+                    ),
+
+                    // جدول الدفعات ومراحل التسليم (`M10 Payments & Schedule`)
+                    const Text(
+                      'مراحل التسليم والدفعات',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: BunyanColors.proCharcoal,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'يحسب التطبيق قيمة كل دفعة تلقائياً من الإجمالي وتُعتمد لمتابعة التنفيذ عند التعاقد.',
+                      style: TextStyle(
+                        fontSize: 11.8,
+                        color: BunyanColors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (var i = 0; i < _milestones.length; i++) ...[
+                      _MilestonePaymentCard(
+                        index: i,
+                        milestone: _milestones[i],
+                        computedTotal: liveTotal,
+                        currencySymbol: _currency.symbol,
+                        canDelete: _milestones.length > 1,
+                        onChanged: () => setState(() {}),
+                        onDelete: () => _removeMilestone(i),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        HouzzDotPill(
+                          label: 'المجموع: $pctSum%',
+                          dotColor: pctSum == 100
+                              ? BunyanColors.proEmerald
+                              : BunyanColors.proAmber,
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey<String>(
+                            'add_estimate_milestone_btn',
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: BunyanColors.proCharcoal,
+                            side: const BorderSide(
+                              color: BunyanColors.proBorder,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          onPressed: _addMilestone,
+                          icon: const Icon(Icons.add_task_rounded, size: 17),
+                          label: const Text('إضافة مرحلة تسليم'),
+                        ),
+                        if (_milestones.length > 1)
+                          TextButton.icon(
+                            key: const ValueKey<String>(
+                              'equalize_milestones_btn',
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: BunyanColors.proBlue,
+                            ),
+                            onPressed: _equalizeMilestones,
+                            icon: const Icon(Icons.balance_rounded, size: 17),
+                            label: const Text('توزيع النسب بالتساوي'),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -1088,11 +1059,11 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
             ),
           ),
 
-          // الشريط السفلي الثابت على طراز Houzz Pro M11: معاينة + إرسال عرض السعر
+          // الشريط السفلي الثابت على طراز Houzz Pro (`M09` / `M11`)
           Container(
             decoration: const BoxDecoration(
-              color: BunyanColors.cardBg,
-              border: Border(top: BorderSide(color: BunyanColors.border)),
+              color: Colors.white,
+              border: Border(top: BorderSide(color: BunyanColors.proBorder)),
             ),
             child: SafeArea(
               top: false,
@@ -1106,25 +1077,33 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
                         OutlinedButton.icon(
                           key: const ValueKey<String>('estimate_preview_btn'),
                           style: OutlinedButton.styleFrom(
+                            foregroundColor: BunyanColors.proCharcoal,
                             minimumSize: const Size(0, 46),
                             padding: const EdgeInsets.symmetric(horizontal: 14),
+                            side: const BorderSide(
+                              color: BunyanColors.proBorder,
+                            ),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: BorderRadius.circular(8),
                             ),
                           ),
                           onPressed: _openPreview,
                           icon: const Icon(Icons.visibility_outlined, size: 18),
-                          label: const Text('معاينة'),
+                          label: const Text(
+                            'معاينة',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: FilledButton(
                             key: const ValueKey<String>('estimate_send_btn'),
                             style: FilledButton.styleFrom(
-                              backgroundColor: BunyanColors.primary800,
+                              backgroundColor: BunyanColors.proCharcoal,
+                              foregroundColor: Colors.white,
                               minimumSize: const Size(0, 46),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                             onPressed: _submit,
@@ -1152,8 +1131,8 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
   }
 }
 
-class _SelectableOptionPill extends StatelessWidget {
-  const _SelectableOptionPill({
+class _CompactChoicePill extends StatelessWidget {
+  const _CompactChoicePill({
     required this.pillKey,
     required this.label,
     required this.selected,
@@ -1168,28 +1147,28 @@ class _SelectableOptionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? BunyanColors.primary800 : BunyanColors.scaffoldBg,
+      color: selected ? BunyanColors.proCharcoal : BunyanColors.proTileBg,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
         side: BorderSide(
-          color: selected ? BunyanColors.primary800 : BunyanColors.border,
+          color: selected ? BunyanColors.proCharcoal : BunyanColors.proBorder,
         ),
       ),
       child: InkWell(
         key: pillKey,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Text(
             label,
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11.4,
+              fontSize: 11.6,
               fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : BunyanColors.inkPrimary,
+              color: selected ? Colors.white : BunyanColors.proCharcoal,
             ),
           ),
         ),
@@ -1217,14 +1196,17 @@ class _ModeTabButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         key: btnKey,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: AnimatedContainer(
           duration: BunyanMotion.fast,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? BunyanColors.cardBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: selected
+                ? Border.all(color: BunyanColors.proBorder.withValues(alpha: 0.7))
+                : null,
           ),
           alignment: Alignment.center,
           child: Text(
@@ -1233,9 +1215,8 @@ class _ModeTabButton extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-              color:
-                  selected ? BunyanColors.primary900 : BunyanColors.inkMuted,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? BunyanColors.proCharcoal : BunyanColors.inkMuted,
             ),
           ),
         ),
@@ -1244,8 +1225,8 @@ class _ModeTabButton extends StatelessWidget {
   }
 }
 
-class _LineItemEditorCard extends StatelessWidget {
-  const _LineItemEditorCard({
+class _LineItemRow extends StatelessWidget {
+  const _LineItemRow({
     required this.index,
     required this.item,
     required this.currencySymbol,
@@ -1265,43 +1246,200 @@ class _LineItemEditorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            HouzzDotPill(
+              label: 'بند ${index + 1}',
+              dotColor: BunyanColors.proTerracotta,
+            ),
+            const Spacer(),
+            Text(
+              '${formatBunyanAmount(item.lineTotal)} $currencySymbol',
+              style: const TextStyle(
+                fontSize: 13.4,
+                fontWeight: FontWeight.w800,
+                color: BunyanColors.proCharcoal,
+                fontFeatures: BunyanTypography.tabularNums,
+              ),
+            ),
+            if (canDelete) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                padding: EdgeInsets.zero,
+                tooltip: 'حذف البند',
+                onPressed: onDelete,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 18,
+                  color: BunyanColors.dangerInk,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: ValueKey<String>('item_title_$index'),
+          controller: item.titleController,
+          onChanged: (_) => onChanged(),
+          decoration: InputDecoration(
+            labelText: 'وصف البند *',
+            hintText: 'مثال: تأسيس نقاط كهرباء الغرف',
+            isDense: true,
+            filled: true,
+            fillColor: BunyanColors.proTileBg,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            SizedBox(
+              width: 108,
+              child: DropdownButtonFormField<String>(
+                initialValue: item.unit,
+                isExpanded: true,
+                isDense: true,
+                decoration: InputDecoration(
+                  labelText: 'الوحدة',
+                  isDense: true,
+                  filled: true,
+                  fillColor: BunyanColors.proTileBg,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                ),
+                items: OfferLineItem.yemeniUnits
+                    .map(
+                      (u) => DropdownMenuItem<String>(
+                        value: u,
+                        child: Text(
+                          u,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.2),
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) {
+                  if (val != null) onUnitChanged(val);
+                },
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextField(
+                  key: ValueKey<String>('item_qty_$index'),
+                  controller: item.qtyController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => onChanged(),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: BunyanTypography.tabularNums,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'الكمية',
+                    isDense: true,
+                    filled: true,
+                    fillColor: BunyanColors.proTileBg,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextField(
+                  key: ValueKey<String>('item_price_$index'),
+                  controller: item.priceController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  onChanged: (_) => onChanged(),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: BunyanTypography.tabularNums,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'سعر الوحدة',
+                    isDense: true,
+                    filled: true,
+                    fillColor: BunyanColors.proTileBg,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _MilestonePaymentCard extends StatelessWidget {
+  const _MilestonePaymentCard({
+    required this.index,
+    required this.milestone,
+    required this.computedTotal,
+    required this.currencySymbol,
+    required this.canDelete,
+    required this.onChanged,
+    required this.onDelete,
+  });
+
+  final int index;
+  final _EditableMilestone milestone;
+  final double computedTotal;
+  final String currencySymbol;
+  final bool canDelete;
+  final VoidCallback onChanged;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final milestoneAmount = computedTotal * (milestone.pct / 100.0);
+
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: BunyanColors.scaffoldBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: BunyanColors.border),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: BunyanColors.proBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Text(
-                'بند #${index + 1}',
-                style: const TextStyle(
-                  fontSize: 12.2,
-                  fontWeight: FontWeight.w700,
-                  color: BunyanColors.primary800,
-                  fontFeatures: BunyanTypography.tabularNums,
-                ),
+              HouzzDotPill(
+                label: 'دفعة ${index + 1}',
+                dotColor: BunyanColors.proBlue,
               ),
               const Spacer(),
               Text(
-                '${formatBunyanAmount(item.lineTotal)} $currencySymbol',
+                '${formatBunyanAmount(milestoneAmount)} $currencySymbol (${milestone.pct}%)',
                 style: const TextStyle(
                   fontSize: 12.6,
-                  fontWeight: FontWeight.w700,
-                  color: BunyanColors.inkPrimary,
+                  fontWeight: FontWeight.w800,
+                  color: BunyanColors.proCharcoal,
                   fontFeatures: BunyanTypography.tabularNums,
                 ),
               ),
               if (canDelete) ...[
                 const SizedBox(width: 4),
                 IconButton(
-                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                  constraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 28),
                   padding: EdgeInsets.zero,
-                  tooltip: 'حذف البند',
+                  tooltip: 'حذف الدفعة',
                   onPressed: onDelete,
                   icon: const Icon(
                     Icons.delete_outline_rounded,
@@ -1312,161 +1450,16 @@ class _LineItemEditorCard extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 6),
-          TextField(
-            key: ValueKey<String>('item_title_$index'),
-            controller: item.titleController,
-            onChanged: (_) => onChanged(),
-            decoration: const InputDecoration(
-              labelText: 'وصف البند *',
-              hintText: 'مثال: تأسيس نقاط كهرباء الغرف',
-              isDense: true,
-            ),
-          ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              SizedBox(
-                width: 108,
-                child: DropdownButtonFormField<String>(
-                  initialValue: item.unit,
-                  isExpanded: true,
-                  isDense: true,
-                  decoration: const InputDecoration(
-                    labelText: 'الوحدة',
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 10,
-                    ),
-                  ),
-                  items: OfferLineItem.yemeniUnits
-                      .map(
-                        (u) => DropdownMenuItem<String>(
-                          value: u,
-                          child: Text(
-                            u,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12.2),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) onUnitChanged(val);
-                  },
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: TextField(
-                    key: ValueKey<String>('item_qty_$index'),
-                    controller: item.qtyController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => onChanged(),
-                    style: const TextStyle(
-                      fontFeatures: BunyanTypography.tabularNums,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'الكمية',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: TextField(
-                    key: ValueKey<String>('item_price_$index'),
-                    controller: item.priceController,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => onChanged(),
-                    style: const TextStyle(
-                      fontFeatures: BunyanTypography.tabularNums,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'سعر الوحدة',
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MilestoneEditorCard extends StatelessWidget {
-  const _MilestoneEditorCard({
-    required this.index,
-    required this.milestone,
-    required this.canDelete,
-    required this.onChanged,
-    required this.onDelete,
-  });
-
-  final int index;
-  final _EditableMilestone milestone;
-  final bool canDelete;
-  final VoidCallback onChanged;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: BunyanColors.scaffoldBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: BunyanColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(
-                'المرحلة ${index + 1}',
-                style: const TextStyle(
-                  fontSize: 12.2,
-                  fontWeight: FontWeight.w700,
-                  color: BunyanColors.primary800,
-                  fontFeatures: BunyanTypography.tabularNums,
-                ),
-              ),
-              const Spacer(),
-              if (canDelete)
-                IconButton(
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  padding: EdgeInsets.zero,
-                  tooltip: 'حذف المرحلة',
-                  onPressed: onDelete,
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    size: 18,
-                    color: BunyanColors.dangerInk,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
           TextField(
             key: ValueKey<String>('milestone_title_$index'),
             controller: milestone.titleController,
             onChanged: (_) => onChanged(),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'عنوان المرحلة التنفيذية *',
               isDense: true,
+              filled: true,
+              fillColor: BunyanColors.proTileBg,
             ),
           ),
           const SizedBox(height: 8),
@@ -1481,12 +1474,15 @@ class _MilestoneEditorCard extends StatelessWidget {
                     keyboardType: TextInputType.number,
                     onChanged: (_) => onChanged(),
                     style: const TextStyle(
+                      fontWeight: FontWeight.w700,
                       fontFeatures: BunyanTypography.tabularNums,
                     ),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'النسبة %',
                       suffixText: '%',
                       isDense: true,
+                      filled: true,
+                      fillColor: BunyanColors.proTileBg,
                     ),
                   ),
                 ),
@@ -1501,11 +1497,14 @@ class _MilestoneEditorCard extends StatelessWidget {
                     keyboardType: TextInputType.number,
                     onChanged: (_) => onChanged(),
                     style: const TextStyle(
+                      fontWeight: FontWeight.w700,
                       fontFeatures: BunyanTypography.tabularNums,
                     ),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'المدة (يوم)',
                       isDense: true,
+                      filled: true,
+                      fillColor: BunyanColors.proTileBg,
                     ),
                   ),
                 ),
@@ -1547,22 +1546,19 @@ class _EstimatePreviewSheet extends StatelessWidget {
                     'معاينة عرض السعر قبل الإرسال',
                     style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: BunyanColors.inkPrimary,
+                      fontWeight: FontWeight.w800,
+                      color: BunyanColors.proCharcoal,
                     ),
                   ),
                 ),
               ],
             ),
-            const Divider(),
+            const Divider(color: BunyanColors.proBorder),
             const SizedBox(height: 8),
-            Container(
+            HouzzStripeTile(
+              stripeColor: BunyanColors.proBlue,
+              backgroundColor: BunyanColors.proCanvas,
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: BunyanColors.scaffoldBg,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: BunyanColors.border),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1574,19 +1570,15 @@ class _EstimatePreviewSheet extends StatelessWidget {
                           offer.proName,
                           style: const TextStyle(
                             fontSize: 14.2,
-                            fontWeight: FontWeight.w700,
-                            color: BunyanColors.inkPrimary,
+                            fontWeight: FontWeight.w800,
+                            color: BunyanColors.proCharcoal,
                           ),
                         ),
                       ),
-                      Text(
-                        'النطاق #${offer.scopeVersionAtSubmit}',
-                        style: const TextStyle(
-                          fontSize: 11.4,
-                          fontWeight: FontWeight.w700,
-                          color: BunyanColors.primary800,
-                          fontFeatures: BunyanTypography.tabularNums,
-                        ),
+                      HouzzDotPill(
+                        label: 'النطاق #${offer.scopeVersionAtSubmit}',
+                        dotColor: BunyanColors.proBlue,
+                        backgroundColor: Colors.white,
                       ),
                     ],
                   ),
@@ -1598,7 +1590,7 @@ class _EstimatePreviewSheet extends StatelessWidget {
                       color: BunyanColors.inkMuted,
                     ),
                   ),
-                  const Divider(height: 18),
+                  const Divider(color: BunyanColors.proBorder, height: 18),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -1607,15 +1599,15 @@ class _EstimatePreviewSheet extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 12.4,
                           fontWeight: FontWeight.w600,
-                          color: BunyanColors.inkPrimary,
+                          color: BunyanColors.proCharcoal,
                         ),
                       ),
                       Text(
                         offer.formattedTotal,
                         style: const TextStyle(
-                          fontSize: 17,
+                          fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: BunyanColors.primary800,
+                          color: BunyanColors.proCharcoal,
                           fontFeatures: BunyanTypography.tabularNums,
                         ),
                       ),
@@ -1623,7 +1615,7 @@ class _EstimatePreviewSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'المدة المتوقعة: ${offer.durationDays} يوماً • ${offer.milestones.length} مرحلة تسليم',
+                    'المدة المتوقعة: ${offer.durationDays} يوماً • ${offer.milestones.length} مراحل تسليم',
                     style: const TextStyle(
                       fontSize: 12,
                       color: BunyanColors.inkMuted,
@@ -1685,10 +1677,11 @@ class _EstimatePreviewSheet extends StatelessWidget {
             const SizedBox(height: 14),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: BunyanColors.primary800,
+                backgroundColor: BunyanColors.proCharcoal,
+                foregroundColor: Colors.white,
                 minimumSize: const Size(double.infinity, 46),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
               onPressed: onSendFromPreview,

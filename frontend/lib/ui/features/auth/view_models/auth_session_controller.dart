@@ -560,6 +560,49 @@ class AuthSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// اعتماد فوري في وضع التجربة قبل ربط لوحة الإدارة في Laravel، حتى يتمكن المهني
+  /// من معاينة مساحة عمله والفرص وعروض الأسعار فوراً.
+  void approveProForDemo() {
+    var updatedDraft = _proDraft;
+    if (updatedDraft.categoryId == null) {
+      updatedDraft = updatedDraft.copyWith(
+        categoryId: 'engineering',
+        categoryTitle: 'مهندسون ومكاتب هندسية',
+      );
+    }
+    if (updatedDraft.businessName.trim().isEmpty) {
+      updatedDraft = updatedDraft.copyWith(
+        businessName: (_userFullName != null && _userFullName!.trim().isNotEmpty)
+            ? _userFullName!.trim()
+            : 'مكتب هندسي ومقاولات',
+      );
+    }
+    if (updatedDraft.selectedServices.isEmpty) {
+      updatedDraft = updatedDraft.copyWith(
+        selectedServices: const <String>{
+          'تصميم خرائط ومخططات معمارية وإنشائية',
+          'إشراف هندسي ومتابعة البناء في الموقع',
+        },
+      );
+    }
+    if (updatedDraft.coverages.isEmpty) {
+      updatedDraft = updatedDraft.copyWith(
+        coverages: const <String, GovernorateCoverage>{
+          'amanat_alasimah': GovernorateCoverage(
+            governorateId: 'amanat_alasimah',
+            governorateName: 'أمانة العاصمة',
+            coversEntireGovernorate: true,
+          ),
+        },
+      );
+    }
+    _proDraft = updatedDraft;
+    _proProfileState = ProProfileState.verified;
+    _adminReviewNote = null;
+    _syncActiveRecord();
+    notifyListeners();
+  }
+
   void signOut() {
     _isAuthenticated = false;
     _userEmail = null;

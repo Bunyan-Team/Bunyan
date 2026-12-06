@@ -45,4 +45,24 @@ abstract final class BunyanColors {
   static const Color dangerInk = Color(0xFFB91C1C);
   static const Color dangerBg = Color(0xFFFEE2E2);
   static const Color dangerBorder = Color(0xFFFECACA);
+
+  // 5. لمسات Houzz Pro الاحترافية لشاشات المهني (أسطح هادئة مع نقاط لونية حيوية مدروسة)
+  static const Color proCanvas = Color(0xFFF6F5F2);
+  static const Color proTileBg = Color(0xFFF8F7F4);
+  static const Color proSquircleBg = Color(0xFFF4F3EF);
+  static const Color proPillBg = Color(0xFFF2F1ED);
+  static const Color proBorder = Color(0xFFE8E5DE);
+  static const Color proCharcoal = Color(0xFF18181B);
+  static const Color proEmerald = Color(0xFF149E73);
+  static const Color proTerracotta = Color(0xFFD96B38);
+  static const Color proBlue = Color(0xFF2563EB);
+  static const Color proAmber = Color(0xFFD99B16);
+
+  static const List<Color> proAvatarPalette = <Color>[
+    Color(0xFF2E6F5E),
+    Color(0xFF8C4A32),
+    Color(0xFF355987),
+    Color(0xFF6B4E71),
+    Color(0xFF9A6B2F),
+  ];
 }

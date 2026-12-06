@@ -8,15 +8,15 @@ import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
-import '../../../core/widgets/bunyan_status_badge.dart';
+import '../../../core/widgets/houzz_pro_widgets.dart';
 import '../../auth/view_models/auth_session_controller.dart';
 import 'estimate_composer_screen.dart';
 import 'offer_comparison_screen.dart';
+import 'pro_lead_overview_screen.dart';
 
 /// شاشة تفاصيل الفرصة/الطلب والمحادثة السياقية المرتبطة به (`1-to-1`):
-/// - مستوحاة من شاشات Houzz Pro على الهاتف (`M14 Lead Overview` + `M17 Lead Thread`).
-/// - للمهني المعتمد: بطاقة فرصة قابلة للتوسيع، زر «قدّم عرض سعر»، وشرائح ردود سريعة قابلة للتعديل (`⚡`).
-/// - للمالك: ترقية الطلب المباشر إلى منشور، وتحديث النطاق (`scopeVersion++`) مع إشعار زمني واضح للطرفين.
+/// - مستوحاة من شاشات Houzz Pro على الهاتف (`M17 Lead Thread` + ربط مباشر بـ `M14 Lead Overview`).
+/// - رأس هادئ غير مزدحم: اسم المشروع والعميل + رقم الهاتف والموقع + زر نظرة عامة وزر عرض السعر.
 class RequestDetailsThreadScreen extends StatefulWidget {
   const RequestDetailsThreadScreen({
     required this.requestId,
@@ -137,6 +137,10 @@ class _RequestDetailsThreadScreenState
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (sheetCtx) => _AttachmentPickerSheet(
         initialCustomName: _pendingAttachmentName ?? '',
       ),
@@ -154,6 +158,10 @@ class _RequestDetailsThreadScreenState
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (sheetCtx) => _UpdateScopeSheet(
         currentVersion: req.scopeVersion,
       ),
@@ -199,7 +207,7 @@ class _RequestDetailsThreadScreenState
         ..showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
-            backgroundColor: BunyanColors.primary900,
+            backgroundColor: BunyanColors.proCharcoal,
             content: Text(
               'تم إرسال عرض السعر (${savedOffer.code}) بقيمة ${savedOffer.formattedTotal}.',
               style: const TextStyle(color: Colors.white, fontSize: 12.8),
@@ -207,6 +215,24 @@ class _RequestDetailsThreadScreenState
           ),
         );
     }
+  }
+
+  void _openLeadOverview(ServiceRequest req) {
+    final pro = widget.activeProProfile;
+    if (pro == null) return;
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (ctx) => ProLeadOverviewScreen(
+          requestId: req.id,
+          requestsRepository: widget.requestsRepository,
+          session: widget.session,
+          activeProProfile: pro,
+          onOpenChatPressed: () => _messageFocusNode.requestFocus(),
+        ),
+      ),
+    );
   }
 
   void _openOffersComparison(ServiceRequest req) {
@@ -237,6 +263,7 @@ class _RequestDetailsThreadScreenState
         final req = widget.requestsRepository.findById(widget.requestId);
         if (req == null) {
           return Scaffold(
+            backgroundColor: BunyanColors.proCanvas,
             appBar: AppBar(title: const Text('تفاصيل الطلب')),
             body: const Center(child: Text('لم يُعثر على الطلب المحدد.')),
           );
@@ -251,215 +278,160 @@ class _RequestDetailsThreadScreenState
             req.messages.any((m) => m.isFromPro && !m.isSystemScopeNotice);
         final showQuickReplies =
             asPro && (!hasProReplied || _showQuickRepliesAfterFirstReply);
+        final isOutdatedOffer =
+            proOffer != null && proOffer.isOutdatedForScope(req.scopeVersion);
 
         return Scaffold(
-          backgroundColor: BunyanColors.scaffoldBg,
+          backgroundColor: BunyanColors.proCanvas,
           appBar: AppBar(
-            backgroundColor: BunyanColors.cardBg,
+            backgroundColor: Colors.white,
             elevation: 0,
             scrolledUnderElevation: 0.5,
+            shape: const Border(
+              bottom: BorderSide(color: BunyanColors.proBorder),
+            ),
             leading: IconButton(
               key: const ValueKey<String>('thread_back_btn'),
               tooltip: 'رجوع',
               onPressed: () => Navigator.of(context).pop(),
               icon: const Icon(
                 Icons.arrow_back_rounded,
-                color: BunyanColors.inkPrimary,
+                color: BunyanColors.proCharcoal,
               ),
             ),
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  req.projectTitle,
+                  req.workType,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 15.2,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.inkPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: BunyanColors.proCharcoal,
                   ),
                 ),
                 Text(
                   asPro
-                      ? 'المالك: ${req.ownerName}'
+                      ? req.ownerName
                       : (req.targetProName ?? 'طلب منشور للمهنيين المناسبين'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 11.8,
+                    fontSize: 11.6,
                     color: BunyanColors.inkMuted,
                   ),
                 ),
               ],
             ),
+            actions: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 10),
+                child: Center(
+                  child: HouzzDotPill(
+                    pillKey: const ValueKey<String>('request_scope_badge'),
+                    label: 'النطاق #${req.scopeVersion}',
+                    dotColor: BunyanColors.proBlue,
+                  ),
+                ),
+              ),
+            ],
           ),
           body: Column(
             children: [
-              // 1. بطاقة ملخص سياق الفرصة/الطلب القابلة للتوسيع + الإجراءات السياقية
+              // 1. شريط سياق نظيف على طراز Houzz Pro (`M17`) بدون زحام شارات
               Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                 decoration: const BoxDecoration(
-                  color: BunyanColors.cardBg,
-                  border: Border(bottom: BorderSide(color: BunyanColors.border)),
+                  color: Colors.white,
+                  border: Border(
+                    bottom: BorderSide(color: BunyanColors.proBorder),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (asPro) ...[
+                          HouzzClientAvatar(name: req.ownerName, size: 34),
+                          const SizedBox(width: 10),
+                        ],
                         Expanded(
-                          child: Text(
-                            req.workType,
-                            style: const TextStyle(
-                              fontSize: 13.8,
-                              fontWeight: FontWeight.w700,
-                              color: BunyanColors.inkPrimary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          key: const ValueKey<String>('request_scope_badge'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: BunyanColors.primary50,
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: BunyanColors.primary800
-                                  .withValues(alpha: 0.25),
-                            ),
-                          ),
-                          child: Text(
-                            'النطاق #${req.scopeVersion}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: BunyanColors.primary800,
-                              fontFeatures: BunyanTypography.tabularNums,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        BunyanStatusBadge(
-                          label: req.statusLabel,
-                          type: isReplied
-                              ? BunyanBadgeType.verified
-                              : BunyanBadgeType.warning,
-                          icon: isReplied
-                              ? Icons.mark_chat_read_outlined
-                              : Icons.schedule_rounded,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 4,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.location_on_outlined,
-                              size: 14.5,
-                              color: BunyanColors.inkMuted,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              req.locationLabel,
-                              style: const TextStyle(
-                                fontSize: 12.2,
-                                color: BunyanColors.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isDirect
-                                  ? Icons.lock_outline_rounded
-                                  : Icons.campaign_outlined,
-                              size: 14.5,
-                              color: BunyanColors.inkMuted,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              isDirect
-                                  ? 'طلب مباشر'
-                                  : 'طلب منشور للمهنيين المناسبين',
-                              style: const TextStyle(
-                                fontSize: 12.2,
-                                color: BunyanColors.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (req.ownerPhone.isNotEmpty)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.phone_outlined,
-                                size: 14.5,
-                                color: BunyanColors.inkMuted,
-                              ),
-                              const SizedBox(width: 4),
-                              Directionality(
-                                textDirection: TextDirection.ltr,
-                                child: Text(
-                                  req.ownerPhone,
-                                  style: const TextStyle(
-                                    fontSize: 12.2,
-                                    color: BunyanColors.inkPrimary,
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: BunyanTypography.tabularNums,
-                                  ),
+                              Text(
+                                req.locationLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.2,
+                                  fontWeight: FontWeight.w600,
+                                  color: BunyanColors.proCharcoal,
                                 ),
                               ),
+                              if (asPro && req.ownerPhone.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 1),
+                                  child: Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(
+                                      req.ownerPhone,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: BunyanColors.inkMuted,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures:
+                                            BunyanTypography.tabularNums,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else if (!asPro)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: HouzzDotPill(
+                                    label: req.statusLabel,
+                                    dotColor: isReplied
+                                        ? BunyanColors.proEmerald
+                                        : BunyanColors.proAmber,
+                                    fontSize: 10.8,
+                                  ),
+                                ),
                             ],
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    InkWell(
-                      key: const ValueKey<String>('toggle_request_details_btn'),
-                      borderRadius: BorderRadius.circular(4),
-                      onTap: () {
-                        setState(() => _detailsExpanded = !_detailsExpanded);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _detailsExpanded
-                                  ? Icons.keyboard_arrow_up_rounded
-                                  : Icons.keyboard_arrow_down_rounded,
-                              size: 18,
-                              color: BunyanColors.primary800,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _detailsExpanded
-                                  ? 'إخفاء التفاصيل والمواصفات'
-                                  : 'عرض كامل التفاصيل والمواصفات',
-                              style: const TextStyle(
-                                fontSize: 12.2,
-                                fontWeight: FontWeight.w700,
-                                color: BunyanColors.primary800,
-                              ),
-                            ),
-                          ],
                         ),
-                      ),
+                        TextButton.icon(
+                          key: const ValueKey<String>(
+                            'toggle_request_details_btn',
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: BunyanColors.inkMuted,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            minimumSize: const Size(0, 32),
+                          ),
+                          onPressed: () {
+                            setState(
+                              () => _detailsExpanded = !_detailsExpanded,
+                            );
+                          },
+                          icon: Icon(
+                            _detailsExpanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _detailsExpanded ? 'إخفاء' : 'التفاصيل',
+                            style: const TextStyle(
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     AnimatedSize(
                       duration: BunyanMotion.fast,
@@ -467,46 +439,37 @@ class _RequestDetailsThreadScreenState
                       alignment: Alignment.topCenter,
                       child: !_detailsExpanded
                           ? const SizedBox.shrink()
-                          : Padding(
-                              padding: const EdgeInsets.only(top: 6),
+                          : Container(
+                              margin: const EdgeInsets.only(top: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: BunyanColors.proTileBg,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: BunyanColors.proBorder,
+                                ),
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: BunyanColors.scaffoldBg,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color: BunyanColors.border,
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          req.description,
-                                          style: const TextStyle(
-                                            fontSize: 12.6,
-                                            height: 1.48,
-                                            color: BunyanColors.inkPrimary,
-                                          ),
-                                        ),
-                                        if (req.neighborhoodNote.isNotEmpty) ...[
-                                          const SizedBox(height: 5),
-                                          Text(
-                                            'تفصيل العنوان: ${req.neighborhoodNote}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: BunyanColors.inkMuted,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
+                                  Text(
+                                    req.description,
+                                    style: const TextStyle(
+                                      fontSize: 12.6,
+                                      height: 1.5,
+                                      color: BunyanColors.proCharcoal,
                                     ),
                                   ),
+                                  if (req.neighborhoodNote.isNotEmpty) ...[
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      'تفصيل العنوان: ${req.neighborhoodNote}',
+                                      style: const TextStyle(
+                                        fontSize: 11.8,
+                                        color: BunyanColors.inkMuted,
+                                      ),
+                                    ),
+                                  ],
                                   if (req.quickSpecs.isNotEmpty ||
                                       req.attachmentName != null) ...[
                                     const SizedBox(height: 8),
@@ -515,92 +478,35 @@ class _RequestDetailsThreadScreenState
                                       runSpacing: 6,
                                       children: [
                                         for (final spec in req.quickSpecs)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 3,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: BunyanColors.scaffoldBg,
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                              border: Border.all(
-                                                color: BunyanColors.border,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              spec,
-                                              style: const TextStyle(
-                                                fontSize: 11.4,
-                                                fontWeight: FontWeight.w600,
-                                                color: BunyanColors.inkPrimary,
-                                              ),
-                                            ),
+                                          HouzzDotPill(
+                                            label: spec,
+                                            dotColor: BunyanColors.inkHint,
+                                            backgroundColor: Colors.white,
                                           ),
                                         if (req.attachmentName != null)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 3,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: BunyanColors.infoBg,
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                              border: Border.all(
-                                                color: BunyanColors.infoBorder,
-                                              ),
-                                            ),
-                                            child: Text(
-                                              '📎 ${req.attachmentName}',
-                                              style: const TextStyle(
-                                                fontSize: 11.4,
-                                                fontWeight: FontWeight.w600,
-                                                color: BunyanColors.infoInk,
-                                              ),
-                                            ),
+                                          HouzzDotPill(
+                                            label: '📎 ${req.attachmentName}',
+                                            dotColor: BunyanColors.proBlue,
+                                            backgroundColor: Colors.white,
                                           ),
                                       ],
                                     ),
                                   ],
                                   if (req.scopeHistory.isNotEmpty) ...[
                                     const SizedBox(height: 8),
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: BunyanColors.warningBg,
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color: BunyanColors.warningBorder,
+                                    const Divider(color: BunyanColors.proBorder),
+                                    const SizedBox(height: 4),
+                                    for (var i = 0;
+                                        i < req.scopeHistory.length;
+                                        i++)
+                                      Text(
+                                        '• تحديث #${i + 2}: ${req.scopeHistory[i]}',
+                                        style: const TextStyle(
+                                          fontSize: 11.6,
+                                          height: 1.45,
+                                          color: BunyanColors.warningInk,
                                         ),
                                       ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            'سجل تحديثات النطاق:',
-                                            style: TextStyle(
-                                              fontSize: 11.8,
-                                              fontWeight: FontWeight.w700,
-                                              color: BunyanColors.warningInk,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          for (var i = 0;
-                                              i < req.scopeHistory.length;
-                                              i++)
-                                            Text(
-                                              '• تحديث #${i + 2}: ${req.scopeHistory[i]}',
-                                              style: const TextStyle(
-                                                fontSize: 11.8,
-                                                height: 1.4,
-                                                color: BunyanColors.warningInk,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
                                   ],
                                 ],
                               ),
@@ -609,26 +515,16 @@ class _RequestDetailsThreadScreenState
                     const SizedBox(height: 10),
                     if (asPro)
                       proOffer?.status == PriceOfferStatus.accepted
-                          ? Container(
+                          ? HouzzStripeTile(
+                              stripeColor: BunyanColors.proEmerald,
+                              backgroundColor: const Color(0xFFEEF9F4),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 9,
                               ),
-                              decoration: BoxDecoration(
-                                color: BunyanColors.verifiedBg,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: BunyanColors.verifiedBorder,
-                                ),
-                              ),
+                              onTap: () => _openLeadOverview(req),
                               child: Row(
                                 children: [
-                                  const Icon(
-                                    Icons.check_circle_outline_rounded,
-                                    size: 18,
-                                    color: BunyanColors.verifiedInk,
-                                  ),
-                                  const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
                                       'تم قبول عرضك (${proOffer!.formattedTotal}) — جاهز للعقد.',
@@ -639,39 +535,87 @@ class _RequestDetailsThreadScreenState
                                       ),
                                     ),
                                   ),
+                                  const Text(
+                                    'بطاقة الفرصة',
+                                    style: TextStyle(
+                                      fontSize: 11.8,
+                                      fontWeight: FontWeight.w700,
+                                      color: BunyanColors.proEmerald,
+                                    ),
+                                  ),
                                 ],
                               ),
                             )
-                          : FilledButton.icon(
-                              key: const ValueKey<String>(
-                                'pro_prepare_offer_btn',
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: BunyanColors.primary800,
-                                minimumSize: const Size(double.infinity, 40),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
+                          : Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    key: const ValueKey<String>(
+                                      'pro_prepare_offer_btn',
+                                    ),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: isOutdatedOffer
+                                          ? BunyanColors.proAmber
+                                          : BunyanColors.proCharcoal,
+                                      foregroundColor: Colors.white,
+                                      minimumSize: const Size(0, 40),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                    onPressed: () =>
+                                        _openEstimateComposer(req, proOffer),
+                                    icon: const Icon(
+                                      Icons.calculate_outlined,
+                                      size: 17,
+                                    ),
+                                    label: Text(
+                                      proOffer == null
+                                          ? 'قدّم عرض سعر'
+                                          : (isOutdatedOffer
+                                              ? 'تأكيد العرض للنطاق #${req.scopeVersion}'
+                                              : 'تعديل أو تأكيد عرض السعر'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.8,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              onPressed: () =>
-                                  _openEstimateComposer(req, proOffer),
-                              icon: const Icon(
-                                Icons.request_quote_outlined,
-                                size: 18,
-                              ),
-                              label: Text(
-                                proOffer == null
-                                    ? 'قدّم عرض سعر'
-                                    : (proOffer.isOutdatedForScope(
-                                        req.scopeVersion,
-                                      )
-                                        ? 'تأكيد العرض للنطاق #${req.scopeVersion}'
-                                        : 'تعديل أو تأكيد عرض السعر'),
-                                style: const TextStyle(
-                                  fontSize: 13.2,
-                                  fontWeight: FontWeight.w700,
+                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  key: const ValueKey<String>(
+                                    'open_pro_lead_overview_btn',
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: BunyanColors.proCharcoal,
+                                    minimumSize: const Size(0, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    side: const BorderSide(
+                                      color: BunyanColors.proBorder,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  onPressed: () => _openLeadOverview(req),
+                                  icon: const Icon(
+                                    Icons.badge_outlined,
+                                    size: 17,
+                                  ),
+                                  label: const Text(
+                                    'نظرة عامة',
+                                    style: TextStyle(
+                                      fontSize: 12.2,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             )
                     else
                       Wrap(
@@ -684,10 +628,11 @@ class _RequestDetailsThreadScreenState
                                 'open_offers_comparison_header_btn',
                               ),
                               style: FilledButton.styleFrom(
-                                backgroundColor: BunyanColors.primary800,
+                                backgroundColor: BunyanColors.proCharcoal,
+                                foregroundColor: Colors.white,
                                 minimumSize: const Size(0, 38),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
                               onPressed: () => _openOffersComparison(req),
@@ -705,12 +650,15 @@ class _RequestDetailsThreadScreenState
                             ),
                           if (isDirect)
                             OutlinedButton.icon(
-                              key:
-                                  const ValueKey<String>('promote_request_btn'),
+                              key: const ValueKey<String>('promote_request_btn'),
                               style: OutlinedButton.styleFrom(
+                                foregroundColor: BunyanColors.proCharcoal,
                                 minimumSize: const Size(0, 38),
+                                side: const BorderSide(
+                                  color: BunyanColors.proBorder,
+                                ),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
                               onPressed: () {
@@ -721,7 +669,7 @@ class _RequestDetailsThreadScreenState
                                   ..showSnackBar(
                                     const SnackBar(
                                       behavior: SnackBarBehavior.floating,
-                                      backgroundColor: BunyanColors.primary900,
+                                      backgroundColor: BunyanColors.proCharcoal,
                                       content: Text(
                                         'تم نشر الطلب للمهنيين المناسبين مع الحفاظ على السجل والمحادثة.',
                                         style: TextStyle(color: Colors.white),
@@ -729,11 +677,10 @@ class _RequestDetailsThreadScreenState
                                     ),
                                   );
                               },
-                              icon:
-                                  const Icon(Icons.campaign_outlined, size: 17),
+                              icon: const Icon(Icons.campaign_outlined, size: 17),
                               label: const Text(
                                 'نشر الطلب للمهنيين المناسبين أيضاً',
-                                style: TextStyle(fontSize: 12.2),
+                                style: TextStyle(fontSize: 12),
                               ),
                             ),
                           OutlinedButton.icon(
@@ -741,9 +688,13 @@ class _RequestDetailsThreadScreenState
                               'owner_update_scope_btn',
                             ),
                             style: OutlinedButton.styleFrom(
+                              foregroundColor: BunyanColors.proCharcoal,
                               minimumSize: const Size(0, 38),
+                              side: const BorderSide(
+                                color: BunyanColors.proBorder,
+                              ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                             onPressed: () => _openUpdateScopeSheet(req),
@@ -764,135 +715,147 @@ class _RequestDetailsThreadScreenState
 
               // 2. سجل المحادثة المرتبط بهذا الطلب + بطاقات تحديث النطاق + بطاقات عروض الأسعار
               Expanded(
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: req.messages.length,
-                  itemBuilder: (context, idx) {
-                    final msg = req.messages[idx];
-                    if (msg.isSystemScopeNotice) {
-                      return BunyanEntranceItem(
-                        index: idx,
-                        child: _ScopeNoticeTimelineCard(
-                          message: msg,
-                          timeLabel: _formatTime(msg.createdAt),
-                        ),
-                      );
-                    }
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.all(16),
+                      itemCount: req.messages.length,
+                      itemBuilder: (context, idx) {
+                        final msg = req.messages[idx];
+                        if (msg.isSystemScopeNotice) {
+                          return BunyanEntranceItem(
+                            index: idx,
+                            child: _ScopeNoticeTimelineCard(
+                              message: msg,
+                              timeLabel: _formatTime(msg.createdAt),
+                            ),
+                          );
+                        }
 
-                    final linkedOffer = msg.offerId != null
-                        ? req.findOfferById(msg.offerId!)
-                        : null;
-                    if (linkedOffer != null) {
-                      return BunyanEntranceItem(
-                        index: idx,
-                        child: _ThreadOfferCard(
-                          offer: linkedOffer,
-                          currentScopeVersion: req.scopeVersion,
-                          asPro: asPro,
-                          timeLabel: _formatTime(msg.createdAt),
-                          onProEditOffer: () =>
-                              _openEstimateComposer(req, linkedOffer),
-                          onOwnerOpenComparison: () =>
-                              _openOffersComparison(req),
-                        ),
-                      );
-                    }
+                        final linkedOffer = msg.offerId != null
+                            ? req.findOfferById(msg.offerId!)
+                            : null;
+                        if (linkedOffer != null) {
+                          return BunyanEntranceItem(
+                            index: idx,
+                            child: _ThreadOfferCard(
+                              offer: linkedOffer,
+                              currentScopeVersion: req.scopeVersion,
+                              asPro: asPro,
+                              timeLabel: _formatTime(msg.createdAt),
+                              onProEditOffer: () =>
+                                  _openEstimateComposer(req, linkedOffer),
+                              onOwnerOpenComparison: () =>
+                                  _openOffersComparison(req),
+                            ),
+                          );
+                        }
 
-                    final isMine = asPro ? msg.isFromPro : !msg.isFromPro;
-                    return BunyanEntranceItem(
-                      index: idx,
-                      child: Align(
-                        alignment: isMine
-                            ? AlignmentDirectional.centerStart
-                            : AlignmentDirectional.centerEnd,
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 300),
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
-                          decoration: BoxDecoration(
-                            color: isMine
-                                ? BunyanColors.primary800
-                                : BunyanColors.cardBg,
-                            borderRadius: BorderRadius.circular(8),
-                            border: isMine
-                                ? null
-                                : Border.all(color: BunyanColors.border),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                msg.senderName,
-                                style: TextStyle(
-                                  fontSize: 11.2,
-                                  fontWeight: FontWeight.w700,
-                                  color: isMine
-                                      ? BunyanColors.primary100
-                                      : BunyanColors.primary800,
-                                ),
+                        final isMine = asPro ? msg.isFromPro : !msg.isFromPro;
+                        return BunyanEntranceItem(
+                          index: idx,
+                          child: Align(
+                            alignment: isMine
+                                ? AlignmentDirectional.centerStart
+                                : AlignmentDirectional.centerEnd,
+                            child: Container(
+                              constraints: const BoxConstraints(maxWidth: 300),
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.fromLTRB(13, 10, 13, 8),
+                              decoration: BoxDecoration(
+                                color: isMine
+                                    ? BunyanColors.primary800
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: isMine
+                                    ? null
+                                    : Border.all(
+                                        color: BunyanColors.proBorder,
+                                      ),
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                msg.text,
-                                style: TextStyle(
-                                  fontSize: 13.4,
-                                  height: 1.45,
-                                  color: isMine
-                                      ? Colors.white
-                                      : BunyanColors.inkPrimary,
-                                ),
-                              ),
-                              if (msg.attachmentName != null) ...[
-                                const SizedBox(height: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isMine
-                                        ? Colors.white.withValues(alpha: 0.14)
-                                        : BunyanColors.infoBg,
-                                    borderRadius: BorderRadius.circular(5),
-                                  ),
-                                  child: Text(
-                                    '📎 ${msg.attachmentName}',
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    msg.senderName,
                                     style: TextStyle(
-                                      fontSize: 11.4,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11.2,
+                                      fontWeight: FontWeight.w700,
                                       color: isMine
-                                          ? Colors.white
-                                          : BunyanColors.infoInk,
+                                          ? BunyanColors.primary100
+                                          : BunyanColors.proBlue,
                                     ),
                                   ),
-                                ),
-                              ],
-                              const SizedBox(height: 4),
-                              Text(
-                                _formatTime(msg.createdAt),
-                                style: TextStyle(
-                                  fontSize: 10.6,
-                                  color: isMine
-                                      ? BunyanColors.primary100
-                                      : BunyanColors.inkHint,
-                                  fontFeatures: BunyanTypography.tabularNums,
-                                ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    msg.text,
+                                    style: TextStyle(
+                                      fontSize: 13.4,
+                                      height: 1.45,
+                                      color: isMine
+                                          ? Colors.white
+                                          : BunyanColors.proCharcoal,
+                                    ),
+                                  ),
+                                  if (msg.attachmentName != null) ...[
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isMine
+                                            ? Colors.white
+                                                .withValues(alpha: 0.14)
+                                            : BunyanColors.proTileBg,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        '📎 ${msg.attachmentName}',
+                                        style: TextStyle(
+                                          fontSize: 11.4,
+                                          fontWeight: FontWeight.w600,
+                                          color: isMine
+                                              ? Colors.white
+                                              : BunyanColors.proBlue,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _formatTime(msg.createdAt),
+                                    style: TextStyle(
+                                      fontSize: 10.6,
+                                      color: isMine
+                                          ? BunyanColors.primary100
+                                          : BunyanColors.inkHint,
+                                      fontFeatures:
+                                          BunyanTypography.tabularNums,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    );
-                  },
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
 
               // 3. شرائح الردود السريعة للمهني + معاينة المرفق + شريط الكتابة والإرسال
               Container(
                 decoration: const BoxDecoration(
-                  color: BunyanColors.cardBg,
-                  border: Border(top: BorderSide(color: BunyanColors.border)),
+                  color: Colors.white,
+                  border: Border(
+                    top: BorderSide(color: BunyanColors.proBorder),
+                  ),
                 ),
                 child: SafeArea(
                   top: false,
@@ -902,18 +865,28 @@ class _RequestDetailsThreadScreenState
                     children: [
                       if (showQuickReplies)
                         Container(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                          color: const Color(0xFFFAF8F4),
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                          color: BunyanColors.proTileBg,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                '⚡ ردود سريعة قابلة للتعديل:',
-                                style: TextStyle(
-                                  fontSize: 11.4,
-                                  fontWeight: FontWeight.w700,
-                                  color: BunyanColors.primary800,
-                                ),
+                              const Row(
+                                children: [
+                                  Icon(
+                                    Icons.bolt_rounded,
+                                    size: 14,
+                                    color: BunyanColors.proTerracotta,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'ردود سريعة قابلة للتعديل',
+                                    style: TextStyle(
+                                      fontSize: 11.4,
+                                      fontWeight: FontWeight.w700,
+                                      color: BunyanColors.proCharcoal,
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 6),
                               SizedBox(
@@ -929,9 +902,9 @@ class _RequestDetailsThreadScreenState
                                       key: ValueKey<String>(
                                         'pro_quick_reply_$idx',
                                       ),
-                                      backgroundColor: BunyanColors.cardBg,
+                                      backgroundColor: Colors.white,
                                       side: const BorderSide(
-                                        color: BunyanColors.border,
+                                        color: BunyanColors.proBorder,
                                       ),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 6,
@@ -941,7 +914,7 @@ class _RequestDetailsThreadScreenState
                                         style: const TextStyle(
                                           fontSize: 11.6,
                                           fontWeight: FontWeight.w600,
-                                          color: BunyanColors.inkPrimary,
+                                          color: BunyanColors.proCharcoal,
                                         ),
                                       ),
                                       onPressed: () =>
@@ -959,21 +932,21 @@ class _RequestDetailsThreadScreenState
                           child: Align(
                             alignment: AlignmentDirectional.centerStart,
                             child: Chip(
-                              backgroundColor: BunyanColors.infoBg,
+                              backgroundColor: BunyanColors.proTileBg,
                               side: const BorderSide(
-                                color: BunyanColors.infoBorder,
+                                color: BunyanColors.proBorder,
                               ),
                               avatar: const Icon(
                                 Icons.attach_file_rounded,
                                 size: 16,
-                                color: BunyanColors.infoInk,
+                                color: BunyanColors.proBlue,
                               ),
                               label: Text(
                                 _pendingAttachmentName!,
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: BunyanColors.infoInk,
+                                  color: BunyanColors.proCharcoal,
                                 ),
                               ),
                               onDeleted: () {
@@ -993,7 +966,7 @@ class _RequestDetailsThreadScreenState
                               icon: const Icon(
                                 Icons.attach_file_rounded,
                                 size: 21,
-                                color: BunyanColors.primary800,
+                                color: BunyanColors.proCharcoal,
                               ),
                             ),
                             if (asPro && hasProReplied)
@@ -1012,7 +985,7 @@ class _RequestDetailsThreadScreenState
                                   Icons.bolt_rounded,
                                   size: 21,
                                   color: _showQuickRepliesAfterFirstReply
-                                      ? BunyanColors.accent700
+                                      ? BunyanColors.proTerracotta
                                       : BunyanColors.inkMuted,
                                 ),
                               ),
@@ -1029,6 +1002,8 @@ class _RequestDetailsThreadScreenState
                                   hintText: asPro
                                       ? 'اكتب ردّك أو استفسارك للمالك...'
                                       : 'اكتب رسالة أو توضيحاً للمهني...',
+                                  filled: true,
+                                  fillColor: BunyanColors.proTileBg,
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 12,
                                     vertical: 10,
@@ -1042,13 +1017,13 @@ class _RequestDetailsThreadScreenState
                               child: FilledButton(
                                 key: const ValueKey<String>('thread_send_btn'),
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: BunyanColors.primary800,
-                                  minimumSize: const Size(48, 46),
+                                  backgroundColor: BunyanColors.proCharcoal,
+                                  minimumSize: const Size(46, 46),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
                                   ),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(4),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
                                 onPressed: _sendReply,
@@ -1085,63 +1060,45 @@ class _ScopeNoticeTimelineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: BunyanColors.warningBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: BunyanColors.warningBorder),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.history_edu_outlined,
-              size: 18,
-              color: BunyanColors.warningInk,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: HouzzStripeTile(
+        stripeColor: BunyanColors.proAmber,
+        backgroundColor: const Color(0xFFFEF8EC),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              message.text,
+              style: const TextStyle(
+                fontSize: 12.4,
+                height: 1.45,
+                fontWeight: FontWeight.w700,
+                color: BunyanColors.warningInk,
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  message.text,
-                  style: const TextStyle(
-                    fontSize: 12.6,
-                    height: 1.45,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.warningInk,
-                  ),
+            if (message.attachmentName != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '📎 مرفق محدّث: ${message.attachmentName}',
+                style: const TextStyle(
+                  fontSize: 11.4,
+                  fontWeight: FontWeight.w600,
+                  color: BunyanColors.warningInk,
                 ),
-                if (message.attachmentName != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '📎 مرفق محدّث: ${message.attachmentName}',
-                    style: const TextStyle(
-                      fontSize: 11.6,
-                      fontWeight: FontWeight.w600,
-                      color: BunyanColors.warningInk,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 3),
-                Text(
-                  'سجل النطاق • $timeLabel',
-                  style: const TextStyle(
-                    fontSize: 10.6,
-                    color: BunyanColors.warningInk,
-                    fontFeatures: BunyanTypography.tabularNums,
-                  ),
-                ),
-              ],
+              ),
+            ],
+            const SizedBox(height: 3),
+            Text(
+              'سجل النطاق • $timeLabel',
+              style: const TextStyle(
+                fontSize: 10.6,
+                color: BunyanColors.inkMuted,
+                fontFeatures: BunyanTypography.tabularNums,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1200,84 +1157,87 @@ class _AttachmentPickerSheetState extends State<_AttachmentPickerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-          Row(
-            children: [
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
-              ),
-              const Expanded(
-                child: Text(
-                  'إرفاق ملف أو صورة للمحادثة',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.inkPrimary,
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+                const Expanded(
+                  child: Text(
+                    'إرفاق ملف أو صورة للمحادثة',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: BunyanColors.proCharcoal,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const Divider(),
-          const SizedBox(height: 6),
-          for (final preset in _presets)
-            ListTile(
-              key: ValueKey<String>('preset_attach_${preset.name}'),
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: BunyanColors.primary50,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  preset.icon,
-                  size: 19,
-                  color: BunyanColors.primary800,
-                ),
-              ),
-              title: Text(
-                preset.name,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              subtitle: Text(
-                preset.subtitle,
-                style: const TextStyle(fontSize: 11.8),
-              ),
-              onTap: () => Navigator.of(context).pop(preset.name),
+              ],
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  key: const ValueKey<String>('custom_attach_name_input'),
-                  controller: _customController,
-                  decoration: const InputDecoration(
-                    labelText: 'أو اكتب اسم ملف مخصص',
-                    hintText: 'مثال: واجهة_المنزل.jpg',
+            const Divider(color: BunyanColors.proBorder),
+            const SizedBox(height: 6),
+            for (final preset in _presets)
+              ListTile(
+                key: ValueKey<String>('preset_attach_${preset.name}'),
+                contentPadding: EdgeInsets.zero,
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: BunyanColors.proSquircleBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    preset.icon,
+                    size: 19,
+                    color: BunyanColors.proCharcoal,
                   ),
                 ),
+                title: Text(
+                  preset.name,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  preset.subtitle,
+                  style: const TextStyle(fontSize: 11.8),
+                ),
+                onTap: () => Navigator.of(context).pop(preset.name),
               ),
-              const SizedBox(width: 8),
-              FilledButton(
-                key: const ValueKey<String>('confirm_custom_attach_btn'),
-                onPressed: () {
-                  final text = _customController.text.trim();
-                  if (text.isNotEmpty) {
-                    Navigator.of(context).pop(text);
-                  }
-                },
-                child: const Text('إرفاق'),
-              ),
-            ],
-          ),
-        ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey<String>('custom_attach_name_input'),
+                    controller: _customController,
+                    decoration: const InputDecoration(
+                      labelText: 'أو اكتب اسم ملف مخصص',
+                      hintText: 'مثال: واجهة_المنزل.jpg',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const ValueKey<String>('confirm_custom_attach_btn'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: BunyanColors.proCharcoal,
+                  ),
+                  onPressed: () {
+                    final text = _customController.text.trim();
+                    if (text.isNotEmpty) {
+                      Navigator.of(context).pop(text);
+                    }
+                  },
+                  child: const Text('إرفاق'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -1330,83 +1290,85 @@ class _UpdateScopeSheetState extends State<_UpdateScopeSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-          Row(
-            children: [
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
-              ),
-              Expanded(
-                child: Text(
-                  'تحديث نطاق الطلب (من #${widget.currentVersion} إلى #${widget.currentVersion + 1})',
-                  style: const TextStyle(
-                    fontSize: 15.8,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.inkPrimary,
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+                Expanded(
+                  child: Text(
+                    'تحديث نطاق الطلب (من #${widget.currentVersion} إلى #${widget.currentVersion + 1})',
+                    style: const TextStyle(
+                      fontSize: 15.8,
+                      fontWeight: FontWeight.w800,
+                      color: BunyanColors.proCharcoal,
+                    ),
                   ),
+                ),
+              ],
+            ),
+            const Divider(color: BunyanColors.proBorder),
+            const SizedBox(height: 8),
+            const Text(
+              'يُضاف هذا التوضيح إلى سجل النطاق العام ويظهر تلقائياً في المحادثة لتسعير العمل على بيانات محدثة.',
+              style: TextStyle(
+                fontSize: 12.4,
+                height: 1.45,
+                color: BunyanColors.inkMuted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey<String>('scope_clarification_input'),
+              controller: _noteController,
+              maxLines: 3,
+              onChanged: (_) {
+                if (_errorText != null) setState(() => _errorText = null);
+              },
+              decoration: const InputDecoration(
+                labelText: 'التوضيح أو التعديل الجديد في النطاق *',
+                hintText:
+                    'مثال: إجمالي المساحة 320 م² مع خزان أرضي سعة 20 ألف لتر',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey<String>('scope_attachment_input'),
+              controller: _attachmentController,
+              decoration: const InputDecoration(
+                labelText: 'مرفق محدّث (اختياري)',
+                hintText: 'مثال: المخطط_المعدل_v2.pdf',
+              ),
+            ),
+            if (_errorText != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _errorText!,
+                style: const TextStyle(
+                  fontSize: 12.2,
+                  color: BunyanColors.dangerInk,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
-          ),
-          const Divider(),
-          const SizedBox(height: 8),
-          const Text(
-            'يُضاف هذا التوضيح إلى سجل النطاق العام ويظهر تلقائياً في المحادثة لتسعير العمل على بيانات محدثة.',
-            style: TextStyle(
-              fontSize: 12.4,
-              height: 1.45,
-              color: BunyanColors.inkMuted,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey<String>('scope_clarification_input'),
-            controller: _noteController,
-            maxLines: 3,
-            onChanged: (_) {
-              if (_errorText != null) setState(() => _errorText = null);
-            },
-            decoration: const InputDecoration(
-              labelText: 'التوضيح أو التعديل الجديد في النطاق *',
-              hintText: 'مثال: إجمالي المساحة 320 م² مع خزان أرضي سعة 20 ألف لتر',
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey<String>('scope_attachment_input'),
-            controller: _attachmentController,
-            decoration: const InputDecoration(
-              labelText: 'مرفق محدّث (اختياري)',
-              hintText: 'مثال: المخطط_المعدل_v2.pdf',
-            ),
-          ),
-          if (_errorText != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              _errorText!,
-              style: const TextStyle(
-                fontSize: 12.2,
-                color: BunyanColors.dangerInk,
-                fontWeight: FontWeight.w600,
+            const SizedBox(height: 14),
+            FilledButton(
+              key: const ValueKey<String>('confirm_scope_update_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: BunyanColors.proCharcoal,
+                minimumSize: const Size(double.infinity, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: _submit,
+              child: const Text(
+                'اعتماد تحديث النطاق',
+                style: TextStyle(fontSize: 14.2, fontWeight: FontWeight.w700),
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          FilledButton(
-            key: const ValueKey<String>('confirm_scope_update_btn'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(double.infinity, 46),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            onPressed: _submit,
-            child: const Text(
-              'اعتماد تحديث النطاق',
-              style: TextStyle(fontSize: 14.2, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
         ),
       ),
     );
@@ -1436,140 +1398,143 @@ class _ThreadOfferCard extends StatelessWidget {
     final isDeclined = offer.status == PriceOfferStatus.declined;
     final isOutdated = offer.isOutdatedForScope(currentScopeVersion);
 
-    final (statusText, badgeType) = isAccepted
-        ? ('تم قبول العرض — جاهز للعقد', BunyanBadgeType.verified)
+    final (statusText, dotColor, stripeColor) = isAccepted
+        ? (
+            'تم قبول العرض — جاهز للعقد',
+            BunyanColors.proEmerald,
+            BunyanColors.proEmerald,
+          )
         : isDeclined
-            ? ('مغلق', BunyanBadgeType.info)
+            ? ('مغلق', BunyanColors.inkHint, BunyanColors.inkHint)
             : isOutdated
-                ? ('يحتاج تأكيد النطاق المحدّث', BunyanBadgeType.warning)
-                : ('مطابق للنطاق #$currentScopeVersion', BunyanBadgeType.info);
+                ? (
+                    'يحتاج تأكيد النطاق المحدّث',
+                    BunyanColors.proAmber,
+                    BunyanColors.proAmber,
+                  )
+                : (
+                    'مطابق للنطاق #$currentScopeVersion',
+                    BunyanColors.proBlue,
+                    BunyanColors.proBlue,
+                  );
 
-    return Container(
-      key: ValueKey<String>('thread_offer_card_${offer.id}'),
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: BunyanColors.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isAccepted
-              ? BunyanColors.verifiedBorder
-              : (isOutdated
-                  ? BunyanColors.warningBorder
-                  : BunyanColors.primary800.withValues(alpha: 0.3)),
-          width: isAccepted ? 1.5 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.request_quote_outlined,
-                    size: 16,
-                    color: BunyanColors.primary800,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: HouzzStripeTile(
+        tileKey: ValueKey<String>('thread_offer_card_${offer.id}'),
+        stripeColor: stripeColor,
+        backgroundColor: Colors.white,
+        borderColor: BunyanColors.proBorder,
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'عرض سعر • ${offer.code}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: BunyanColors.inkMuted,
+                    fontFeatures: BunyanTypography.tabularNums,
                   ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'عرض سعر • ${offer.code}',
+                ),
+                const Spacer(),
+                HouzzDotPill(label: statusText, dotColor: dotColor),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                HouzzClientAvatar(name: offer.proName, size: 32),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    offer.proName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 12.2,
-                      fontWeight: FontWeight.w700,
-                      color: BunyanColors.primary800,
-                      fontFeatures: BunyanTypography.tabularNums,
+                      fontSize: 13.4,
+                      fontWeight: FontWeight.w800,
+                      color: BunyanColors.proCharcoal,
                     ),
                   ),
-                ],
-              ),
-              BunyanStatusBadge(label: statusText, type: badgeType),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  offer.proName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  offer.formattedTotal,
                   style: const TextStyle(
-                    fontSize: 13.4,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.inkPrimary,
+                    fontSize: 17.5,
+                    fontWeight: FontWeight.w800,
+                    color: BunyanColors.proCharcoal,
+                    fontFeatures: BunyanTypography.tabularNums,
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                offer.formattedTotal,
-                style: const TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w800,
-                  color: BunyanColors.primary800,
-                  fontFeatures: BunyanTypography.tabularNums,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${offer.coverageType.shortLabel} • ${offer.durationDays} يوم • ${offer.milestones.length} مراحل تسليم • $timeLabel',
-            style: const TextStyle(
-              fontSize: 11.6,
-              color: BunyanColors.inkMuted,
-              fontFeatures: BunyanTypography.tabularNums,
+              ],
             ),
-          ),
-          if (!isAccepted && !isDeclined) ...[
-            const SizedBox(height: 10),
-            if (asPro)
-              OutlinedButton.icon(
-                key: ValueKey<String>('thread_offer_edit_${offer.id}'),
-                onPressed: onProEditOffer,
-                icon: Icon(
-                  isOutdated ? Icons.refresh_rounded : Icons.edit_outlined,
-                  size: 16,
-                ),
-                label: Text(
-                  isOutdated
-                      ? 'تحديث وتأكيد للنطاق #$currentScopeVersion'
-                      : 'تعديل العرض',
-                  style: const TextStyle(
-                    fontSize: 12.4,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              )
-            else
-              FilledButton.icon(
-                key: ValueKey<String>('thread_offer_compare_${offer.id}'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: BunyanColors.primary800,
-                  minimumSize: const Size(double.infinity, 38),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                onPressed: onOwnerOpenComparison,
-                icon: const Icon(Icons.compare_arrows_rounded, size: 17),
-                label: Text(
-                  isOutdated
-                      ? 'عرض التفاصيل (بانتظار تأكيد المهني)'
-                      : 'مقارنة وقبول العرض',
-                  style: const TextStyle(
-                    fontSize: 12.6,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+            const SizedBox(height: 6),
+            Text(
+              '${offer.coverageType.shortLabel} • ${offer.durationDays} يوم • ${offer.milestones.length} مراحل تسليم • $timeLabel',
+              style: const TextStyle(
+                fontSize: 11.6,
+                color: BunyanColors.inkMuted,
+                fontFeatures: BunyanTypography.tabularNums,
               ),
+            ),
+            if (!isAccepted && !isDeclined) ...[
+              const SizedBox(height: 10),
+              if (asPro)
+                OutlinedButton.icon(
+                  key: ValueKey<String>('thread_offer_edit_${offer.id}'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: BunyanColors.proCharcoal,
+                    side: const BorderSide(color: BunyanColors.proBorder),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: onProEditOffer,
+                  icon: Icon(
+                    isOutdated ? Icons.refresh_rounded : Icons.edit_outlined,
+                    size: 16,
+                  ),
+                  label: Text(
+                    isOutdated
+                        ? 'تحديث وتأكيد للنطاق #$currentScopeVersion'
+                        : 'تعديل العرض',
+                    style: const TextStyle(
+                      fontSize: 12.4,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+              else
+                FilledButton.icon(
+                  key: ValueKey<String>('thread_offer_compare_${offer.id}'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: BunyanColors.proCharcoal,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(double.infinity, 40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: onOwnerOpenComparison,
+                  icon: const Icon(Icons.compare_arrows_rounded, size: 17),
+                  label: Text(
+                    isOutdated
+                        ? 'عرض التفاصيل (بانتظار تأكيد المهني)'
+                        : 'مقارنة وقبول العرض',
+                    style: const TextStyle(
+                      fontSize: 12.6,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

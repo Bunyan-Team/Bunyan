@@ -1175,8 +1175,8 @@ void main() {
       await tester.tap(find.text('أعمالي'));
       await tester.pumpAndSettle();
 
-      // 1. مؤشرات وتبويبات «أعمالي» + التبديل السلس إلى عروض الأسعار والمشاريع الجارية
-      expect(find.text('فرص بانتظار ردّك'), findsOneWidget);
+      // 1. بطاقة الإجراءات السريعة والتبويبات على طراز Houzz Pro + التبديل السلس إلى العروض والمشاريع
+      expect(find.text('إجراءات سريعة'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('pro_tab_offers')));
       await tester.pumpAndSettle();
       expect(find.text('لا توجد عروض أسعار مرسلة بعد'), findsOneWidget);
@@ -1706,6 +1706,73 @@ void main() {
       );
       expect(find.text('تم قبول عرض — جاهز للعقد').evaluate().isNotEmpty ||
           find.text('مقبول — جاهز للعقد').evaluate().isNotEmpty, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Houzz Pro UI: Demo Admin Approval on underReview unblocks Workspace & ProLeadOverviewScreen on 360x640',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController()
+        ..completeSignIn(
+          email: 'custom_pro@bunyan.ye',
+          fullName: 'مكتب السعيد للمقاولات',
+          proState: ProProfileState.underReview,
+        );
+      final requestsRepo = ServiceRequestsRepository();
+
+      await tester.pumpWidget(
+        BunyanApp(
+          sessionController: session,
+          requestsRepository: requestsRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('قيد مراجعة الإدارة'), findsOneWidget);
+      final demoApproveBtn =
+          find.byKey(const ValueKey<String>('demo_approve_pro_btn'));
+      expect(demoApproveBtn, findsOneWidget);
+
+      await tester.tap(demoApproveBtn);
+      await tester.pumpAndSettle();
+
+      expect(session.proProfileState, ProProfileState.verified);
+      expect(find.text('إجراءات سريعة'), findsOneWidget);
+      expect(find.text('الطلبات الواردة (2)'), findsOneWidget);
+
+      final firstLead = requestsRepo
+          .incomingRequestsForPro(session.resolveActiveProProfile()!)
+          .first;
+      await tester.tap(
+        find.byKey(ValueKey<String>('pro_lead_card_${firstLead.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('open_pro_lead_overview_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('بيانات العميل والموقع'), findsOneWidget);
+      expect(find.text('عروض الأسعار الاحترافية'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('lead_overview_chat_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('thread_send_btn')),
+        findsOneWidget,
+      );
     },
   );
 }
