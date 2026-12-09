@@ -101,6 +101,12 @@ class ServiceRequestsRepository extends ChangeNotifier {
       createdAt: now,
       isReadByOwner: true,
       isReadByPro: false,
+      proParticipantId: visibility == ServiceRequestVisibility.direct
+          ? targetProId
+          : null,
+      proParticipantName: visibility == ServiceRequestVisibility.direct
+          ? targetProName
+          : null,
     );
 
     final created = ServiceRequest(
@@ -147,7 +153,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// إرسال رسالة جديدة في سياق الطلب نفسه وتحديث حالته عند رد المهني.
+  /// إرسال رسالة جديدة في محادثة `1-to-1` معزولة للطلب والمهني المعني وتحديث حالته عند رد المهني.
   void sendMessage({
     required String requestId,
     required String senderEmail,
@@ -155,6 +161,8 @@ class ServiceRequestsRepository extends ChangeNotifier {
     required bool isFromPro,
     required String text,
     String? attachmentName,
+    String? proParticipantId,
+    String? proParticipantName,
   }) {
     final trimmed = text.trim();
     final cleanAttachment =
@@ -166,6 +174,15 @@ class ServiceRequestsRepository extends ChangeNotifier {
     if (idx == -1) return;
 
     final current = _requests[idx];
+    final effectiveProId =
+        (proParticipantId != null && proParticipantId.trim().isNotEmpty)
+            ? proParticipantId.trim()
+            : current.targetProId;
+    final effectiveProName =
+        (proParticipantName != null && proParticipantName.trim().isNotEmpty)
+            ? proParticipantName.trim()
+            : (current.targetProName ?? (isFromPro ? senderName.trim() : null));
+
     final nextMsg = RequestMessage(
       id: 'msg_${requestId}_${current.messages.length + 1}',
       senderEmail: senderEmail.trim().toLowerCase(),
@@ -176,6 +193,8 @@ class ServiceRequestsRepository extends ChangeNotifier {
       attachmentName: cleanAttachment,
       isReadByOwner: !isFromPro,
       isReadByPro: isFromPro,
+      proParticipantId: effectiveProId,
+      proParticipantName: effectiveProName,
     );
 
     final nextStatus =
@@ -183,9 +202,19 @@ class ServiceRequestsRepository extends ChangeNotifier {
             ? ServiceRequestStatus.replied
             : current.status;
 
+    var nextStages = current.proStages;
+    if (isFromPro && effectiveProId != null) {
+      final prevStage = current.proStages[effectiveProId];
+      if (prevStage == null || prevStage == ProLeadStage.newLead) {
+        nextStages = Map<String, ProLeadStage>.from(current.proStages)
+          ..[effectiveProId] = ProLeadStage.contacted;
+      }
+    }
+
     _requests[idx] = current.copyWith(
       status: nextStatus,
       messages: [...current.messages, nextMsg],
+      proStages: nextStages,
     );
     _saveToDisk();
     notifyListeners();
@@ -245,7 +274,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// إرسال عرض سعر جديد أو تحديث/تأكيد عرض قائم للمهني على نفس الطلب.
+  /// إرسال عرض سعر جديد، تحديثه، أو حفظه كمسودة غير مرئية للمالك حتى الإرسال.
   PriceOffer submitOrUpdateOffer({
     required String requestId,
     required DirectoryProProfile pro,
@@ -254,6 +283,10 @@ class ServiceRequestsRepository extends ChangeNotifier {
     required OfferCoverageType coverageType,
     required OfferPricingMode pricingMode,
     double lumpSumAmount = 0,
+    double discountAmount = 0,
+    int validityDays = 15,
+    bool showUnitBreakdownToOwner = true,
+    bool asDraft = false,
     List<OfferLineItem> lineItems = const <OfferLineItem>[],
     required String includedScope,
     String excludedScope = '',
@@ -276,6 +309,8 @@ class ServiceRequestsRepository extends ChangeNotifier {
     );
 
     final bool isUpdate = existingIdx != -1;
+    final bool wasDraft =
+        isUpdate && current.offers[existingIdx].status == PriceOfferStatus.draft;
     final offerId = isUpdate
         ? current.offers[existingIdx].id
         : 'off_${++_idSeed}';
@@ -300,12 +335,15 @@ class ServiceRequestsRepository extends ChangeNotifier {
       coverageType: coverageType,
       pricingMode: pricingMode,
       lumpSumAmount: lumpSumAmount,
+      discountAmount: discountAmount,
+      validityDays: validityDays,
+      showUnitBreakdownToOwner: showUnitBreakdownToOwner,
       lineItems: List<OfferLineItem>.unmodifiable(lineItems),
       includedScope: includedScope.trim(),
       excludedScope: excludedScope.trim(),
       durationDays: durationDays,
       milestones: List<OfferMilestone>.unmodifiable(milestones),
-      status: PriceOfferStatus.sent,
+      status: asDraft ? PriceOfferStatus.draft : PriceOfferStatus.sent,
       createdAt: isUpdate ? current.offers[existingIdx].createdAt : now,
       updatedAt: now,
     );
@@ -317,7 +355,14 @@ class ServiceRequestsRepository extends ChangeNotifier {
       nextOffers.insert(0, savedOffer);
     }
 
-    final actionVerb = isUpdate ? 'تحديث وتأكيد' : 'إرسال';
+    if (asDraft) {
+      _requests[idx] = current.copyWith(offers: nextOffers);
+      _saveToDisk();
+      notifyListeners();
+      return savedOffer;
+    }
+
+    final actionVerb = (isUpdate && !wasDraft) ? 'تحديث وتأكيد' : 'إرسال';
     final offerMsg = RequestMessage(
       id: 'msg_${requestId}_offer_${current.messages.length + 1}',
       senderEmail: senderEmail.trim().isNotEmpty
@@ -331,16 +376,22 @@ class ServiceRequestsRepository extends ChangeNotifier {
       offerId: savedOffer.id,
       isReadByOwner: false,
       isReadByPro: true,
+      proParticipantId: pro.id,
+      proParticipantName: pro.name,
     );
 
     final nextReqStatus = current.status == ServiceRequestStatus.offerAccepted
         ? ServiceRequestStatus.offerAccepted
         : ServiceRequestStatus.offersReceived;
 
+    final nextStages = Map<String, ProLeadStage>.from(current.proStages)
+      ..[pro.id] = ProLeadStage.estimateSent;
+
     _requests[idx] = current.copyWith(
       status: nextReqStatus,
       offers: nextOffers,
       messages: [...current.messages, offerMsg],
+      proStages: nextStages,
     );
     _saveToDisk();
     notifyListeners();
@@ -356,7 +407,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
     if (idx == -1) return false;
     final current = _requests[idx];
     final target = current.findOfferById(offerId);
-    if (target == null) return false;
+    if (target == null || target.status == PriceOfferStatus.draft) return false;
     if (target.isOutdatedForScope(current.scopeVersion)) return false;
 
     final now = DateTime.now();
@@ -367,6 +418,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
           updatedAt: now,
         );
       }
+      if (offer.status == PriceOfferStatus.draft) return offer;
       return offer.copyWith(
         status: PriceOfferStatus.declined,
         updatedAt: now,
@@ -385,16 +437,363 @@ class ServiceRequestsRepository extends ChangeNotifier {
       isSystemScopeNotice: true,
       isReadByOwner: true,
       isReadByPro: false,
+      proParticipantId: target.proId,
+      proParticipantName: target.proName,
     );
+
+    final nextStages = Map<String, ProLeadStage>.from(current.proStages)
+      ..[target.proId] = ProLeadStage.won;
 
     _requests[idx] = current.copyWith(
       status: ServiceRequestStatus.offerAccepted,
       offers: updatedOffers,
       messages: [...current.messages, acceptMsg],
+      proStages: nextStages,
     );
     _saveToDisk();
     notifyListeners();
     return true;
+  }
+
+  /// اعتذار المالك أو رفض عرض معيّن مع توضيح السبب في سلسلة المهني المعني (`L18`).
+  bool declineOffer({
+    required String requestId,
+    required String offerId,
+    required String reason,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return false;
+    final current = _requests[idx];
+    final target = current.findOfferById(offerId);
+    if (target == null || target.status == PriceOfferStatus.accepted) {
+      return false;
+    }
+
+    final cleanReason = reason.trim().isNotEmpty
+        ? reason.trim()
+        : 'تم اختيار عرض أنسب لمتطلبات المشروع.';
+    final now = DateTime.now();
+
+    final updatedOffers = current.offers.map((offer) {
+      if (offer.id != offerId) return offer;
+      return offer.copyWith(
+        status: PriceOfferStatus.declined,
+        declineReason: cleanReason,
+        updatedAt: now,
+      );
+    }).toList();
+
+    final declineMsg = RequestMessage(
+      id: 'msg_${requestId}_decline_${current.messages.length + 1}',
+      senderEmail: current.ownerEmail,
+      senderName: current.ownerName,
+      isFromPro: false,
+      text:
+          'اعتذر المالك عن عرض السعر (${target.code}): $cleanReason',
+      createdAt: now,
+      offerId: target.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: true,
+      isReadByPro: false,
+      proParticipantId: target.proId,
+      proParticipantName: target.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      offers: updatedOffers,
+      messages: [...current.messages, declineMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return true;
+  }
+
+  /// توثيق لحظة اطلاع المالك على العروض المرسلة (`M12 Read Receipt`).
+  void markOffersViewedByOwner(String requestId) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final current = _requests[idx];
+    final now = DateTime.now();
+    var changed = false;
+    final updatedOffers = current.offers.map((o) {
+      if (o.status != PriceOfferStatus.draft && o.viewedByOwnerAt == null) {
+        changed = true;
+        return o.copyWith(viewedByOwnerAt: now);
+      }
+      return o;
+    }).toList();
+    if (!changed) return;
+    _requests[idx] = current.copyWith(offers: updatedOffers);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  /// تحديث مرحلة متابعة الفرصة لدى المهني (`Houzz Pro Lead Stage`).
+  void updateProLeadStage({
+    required String requestId,
+    required String proId,
+    required ProLeadStage stage,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final current = _requests[idx];
+    final nextStages = Map<String, ProLeadStage>.from(current.proStages)
+      ..[proId] = stage;
+    _requests[idx] = current.copyWith(proStages: nextStages);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  /// إضافة ملاحظة معاينة خاصة بالمهني لا تظهر للعميل (`L16 Private Notes`).
+  void addProPrivateNote({
+    required String requestId,
+    required String proId,
+    required String note,
+  }) {
+    final clean = note.trim();
+    if (clean.isEmpty) return;
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final current = _requests[idx];
+    final nextNotes = Map<String, List<String>>.from(current.proPrivateNotes);
+    final existing = List<String>.from(nextNotes[proId] ?? const <String>[])
+      ..insert(0, clean);
+    nextNotes[proId] = existing;
+    _requests[idx] = current.copyWith(proPrivateNotes: nextNotes);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  void deleteProPrivateNote({
+    required String requestId,
+    required String proId,
+    required int index,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final current = _requests[idx];
+    final existing =
+        List<String>.from(current.proPrivateNotes[proId] ?? const <String>[]);
+    if (index < 0 || index >= existing.length) return;
+    existing.removeAt(index);
+    final nextNotes = Map<String, List<String>>.from(current.proPrivateNotes)
+      ..[proId] = existing;
+    _requests[idx] = current.copyWith(proPrivateNotes: nextNotes);
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  /// إرفاق ملف أو صورة موقع ضمن ملفات الفرصة السياقية (`M13 Files`).
+  void addSharedLeadFile({
+    required String requestId,
+    required String proId,
+    required String fileName,
+  }) {
+    final clean = fileName.trim();
+    if (clean.isEmpty) return;
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final current = _requests[idx];
+    final existing =
+        List<String>.from(current.proSharedFiles[proId] ?? const <String>[]);
+    if (!existing.contains(clean)) {
+      existing.add(clean);
+      final nextFiles = Map<String, List<String>>.from(current.proSharedFiles)
+        ..[proId] = existing;
+      _requests[idx] = current.copyWith(proSharedFiles: nextFiles);
+      _saveToDisk();
+      notifyListeners();
+    }
+  }
+
+  final List<EstimateTemplate> _customTemplates = <EstimateTemplate>[];
+
+  static const List<EstimateTemplate> _builtInTemplates = <EstimateTemplate>[
+    EstimateTemplate(
+      id: 'tpl_eng_design',
+      title: 'قالب تصميم مخططات وإشراف هندسي',
+      categoryId: 'engineering',
+      coverageType: OfferCoverageType.designAndSupervision,
+      pricingMode: OfferPricingMode.itemizedUnits,
+      defaultDurationDays: 21,
+      lineItems: <OfferLineItem>[
+        OfferLineItem(
+          id: 'tpl_i1',
+          title: 'إعداد المخططات المعمارية والإنشائية المعتمدة',
+          unit: 'م²',
+          quantity: 250,
+          unitPrice: 12,
+        ),
+        OfferLineItem(
+          id: 'tpl_i2',
+          title: 'زيارات إشراف ميداني وتقارير استلام صبات',
+          unit: 'مقطوعية',
+          quantity: 1,
+          unitPrice: 2000,
+        ),
+      ],
+      milestones: <OfferMilestone>[
+        OfferMilestone(
+          id: 'tpl_m1',
+          title: 'تسليم المسودة المعمارية والواجهات',
+          percentage: 40,
+          estimatedDays: 7,
+        ),
+        OfferMilestone(
+          id: 'tpl_m2',
+          title: 'تسليم المخططات الإنشائية والتنفيذية النهائية',
+          percentage: 60,
+          estimatedDays: 14,
+        ),
+      ],
+      includedScope: 'المخططات المعمارية والإنشائية وجدول الكميات الأولي وزيارات الإشراف المتفق عليها.',
+      excludedScope: 'رسوم التراخيص البلدية وفحص التربة المخبري إن لزم.',
+    ),
+    EstimateTemplate(
+      id: 'tpl_contract_bone',
+      title: 'قالب مقاولة بناء عظم بالمتر المربع',
+      categoryId: 'contracting',
+      coverageType: OfferCoverageType.laborOnly,
+      pricingMode: OfferPricingMode.itemizedUnits,
+      defaultDurationDays: 45,
+      lineItems: <OfferLineItem>[
+        OfferLineItem(
+          id: 'tpl_c1',
+          title: 'مصنعية نجارة وحدادة وصب قواعد وأعمدة وأسقف',
+          unit: 'م²',
+          quantity: 300,
+          unitPrice: 45,
+        ),
+        OfferLineItem(
+          id: 'tpl_c2',
+          title: 'بناء الجدران البلك والياجور مع العزل الأولي',
+          unit: 'م²',
+          quantity: 260,
+          unitPrice: 15,
+        ),
+      ],
+      milestones: <OfferMilestone>[
+        OfferMilestone(
+          id: 'tpl_cm1',
+          title: 'إنجاز القواعد والميدات والرقاب',
+          percentage: 35,
+          estimatedDays: 15,
+        ),
+        OfferMilestone(
+          id: 'tpl_cm2',
+          title: 'صب الأعمدة والسقف الأول',
+          percentage: 40,
+          estimatedDays: 15,
+        ),
+        OfferMilestone(
+          id: 'tpl_cm3',
+          title: 'تسليم المباني ونظافة الموقع',
+          percentage: 25,
+          estimatedDays: 15,
+        ),
+      ],
+      includedScope: 'الأيدي العاملة والشدات الخشبية والمعدنية وفق المخطط الإنشائي.',
+      excludedScope: 'قيمة الحديد والإسمنت والخرسانة والبلوك والماء.',
+    ),
+    EstimateTemplate(
+      id: 'tpl_craft_finish',
+      title: 'قالب تشطيبات كهرباء وسباكة / لياسة',
+      categoryId: 'craftsmen',
+      coverageType: OfferCoverageType.laborOnly,
+      pricingMode: OfferPricingMode.itemizedUnits,
+      defaultDurationDays: 14,
+      lineItems: <OfferLineItem>[
+        OfferLineItem(
+          id: 'tpl_f1',
+          title: 'تأسيس وتمديد نقاط الشبكة والاختبار بالضغط',
+          unit: 'نقطة',
+          quantity: 35,
+          unitPrice: 80,
+        ),
+      ],
+      milestones: <OfferMilestone>[
+        OfferMilestone(
+          id: 'tpl_fm1',
+          title: 'التأسيس والاختبار قبل القصارة',
+          percentage: 60,
+          estimatedDays: 8,
+        ),
+        OfferMilestone(
+          id: 'tpl_fm2',
+          title: 'التركيب النهائي بعد الدهان',
+          percentage: 40,
+          estimatedDays: 6,
+        ),
+      ],
+      includedScope: 'التركيب والاختبار الميداني وضمان خلو التمديدات من التسريب.',
+      excludedScope: 'تكلفة الأدوات الصحية أو المفاتيح والكابلات.',
+    ),
+    EstimateTemplate(
+      id: 'tpl_materials_supply',
+      title: 'قالب توريد مواد بناء وإيصال للموقع',
+      categoryId: 'materials',
+      coverageType: OfferCoverageType.laborAndMaterials,
+      pricingMode: OfferPricingMode.itemizedUnits,
+      defaultDurationDays: 5,
+      lineItems: <OfferLineItem>[
+        OfferLineItem(
+          id: 'tpl_s1',
+          title: 'توريد الكميات المعتمدة مع النقل والتنزيل للموقع',
+          unit: 'طقم',
+          quantity: 1,
+          unitPrice: 4500,
+        ),
+      ],
+      milestones: <OfferMilestone>[
+        OfferMilestone(
+          id: 'tpl_sm1',
+          title: 'تسليم كامل المواد في الموقع وفحص الجودة',
+          percentage: 100,
+          estimatedDays: 5,
+        ),
+      ],
+      includedScope: 'قيمة المواد الأصلية شاملة النقل والتنزيل لموقع المشروع.',
+    ),
+  ];
+
+  List<EstimateTemplate> templatesForCategory(String? categoryId) {
+    final all = <EstimateTemplate>[
+      ..._customTemplates,
+      ..._builtInTemplates,
+    ];
+    if (categoryId == null || categoryId.isEmpty) return all;
+    final matching = all.where((t) => t.categoryId == categoryId).toList();
+    final others = all.where((t) => t.categoryId != categoryId).toList();
+    return <EstimateTemplate>[...matching, ...others];
+  }
+
+  EstimateTemplate saveCustomTemplate({
+    required String title,
+    required String categoryId,
+    required OfferCoverageType coverageType,
+    required OfferPricingMode pricingMode,
+    required int durationDays,
+    required List<OfferLineItem> lineItems,
+    required List<OfferMilestone> milestones,
+    required String includedScope,
+    String excludedScope = '',
+  }) {
+    final saved = EstimateTemplate(
+      id: 'tpl_custom_${DateTime.now().millisecondsSinceEpoch}',
+      title: title.trim(),
+      categoryId: categoryId,
+      coverageType: coverageType,
+      pricingMode: pricingMode,
+      defaultDurationDays: durationDays,
+      lineItems: List<OfferLineItem>.unmodifiable(lineItems),
+      milestones: List<OfferMilestone>.unmodifiable(milestones),
+      includedScope: includedScope.trim(),
+      excludedScope: excludedScope.trim(),
+      isCustom: true,
+    );
+    _customTemplates.insert(0, saved);
+    notifyListeners();
+    return saved;
   }
 
   /// جميع عروض الأسعار المقدمة من مهني محدد عبر الطلبات.
@@ -474,10 +873,11 @@ class ServiceRequestsRepository extends ChangeNotifier {
     );
   }
 
-  /// تحديد رسائل المحادثة كمقروءة عند فتحها من قِبل المالك أو المهني.
+  /// تحديد رسائل المحادثة السرية (`1-to-1`) كمقروءة عند فتحها من قِبل المالك أو المهني.
   void markThreadRead({
     required String requestId,
     required bool asPro,
+    String? proParticipantId,
   }) {
     final idx = _requests.indexWhere((r) => r.id == requestId);
     if (idx == -1) return;
@@ -485,6 +885,11 @@ class ServiceRequestsRepository extends ChangeNotifier {
     var changed = false;
 
     final updatedMsgs = current.messages.map((m) {
+      final belongsToThread = proParticipantId == null ||
+          m.proParticipantId == null ||
+          m.proParticipantId == proParticipantId;
+      if (!belongsToThread) return m;
+
       if (asPro && !m.isFromPro && !m.isReadByPro) {
         changed = true;
         return m.copyWith(isReadByPro: true);
@@ -525,7 +930,7 @@ class ServiceRequestsRepository extends ChangeNotifier {
     }).toList();
   }
 
-  /// حساب عدد الرسائل غير المقروءة الحقيقي للمستخدم الحالي (يبدأ دائماً من 0 عند غياب رسائل جديدة).
+  /// حساب عدد الرسائل غير المقروءة الحقيقي للمستخدم الحالي (معزول لكل سلسلة `1-to-1`).
   int unreadCountForUser({
     required String? userEmail,
     DirectoryProProfile? activePro,
@@ -536,7 +941,9 @@ class ServiceRequestsRepository extends ChangeNotifier {
 
     for (final r in _requests) {
       final isOwnerOfReq = r.ownerEmail == norm;
-      final isTargetPro = activePro != null &&
+      final isTargetPro = !isOwnerOfReq &&
+          activePro != null &&
+          r.stageForPro(activePro.id) != ProLeadStage.archived &&
           ((r.visibility == ServiceRequestVisibility.direct &&
                   r.targetProId == activePro.id) ||
               (r.visibility == ServiceRequestVisibility.published &&
@@ -548,11 +955,17 @@ class ServiceRequestsRepository extends ChangeNotifier {
                     directorateId: r.directorateId,
                   )));
 
-      for (final m in r.messages) {
-        if (isOwnerOfReq && m.isFromPro && !m.isReadByOwner) {
-          count++;
-        } else if (isTargetPro && !m.isFromPro && !m.isReadByPro) {
-          count++;
+      if (isOwnerOfReq) {
+        for (final m in r.messages) {
+          if (m.isFromPro && !m.isReadByOwner) {
+            count++;
+          }
+        }
+      } else if (isTargetPro) {
+        for (final m in r.messagesForProThread(activePro.id)) {
+          if (!m.isFromPro && !m.isReadByPro) {
+            count++;
+          }
         }
       }
     }

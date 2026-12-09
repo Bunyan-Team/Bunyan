@@ -14,7 +14,28 @@ enum ServiceRequestStatus {
   offerAccepted,
 }
 
-/// رسالة محادثة سياقية (`1-to-1`) مرتبطة مباشرة بطلب خدمة محدد.
+/// مرحلة متابعة الفرصة الداخلية لدى المهني (مستوحاة من Houzz Pro M14 Leads Pipeline).
+enum ProLeadStage {
+  newLead,
+  contacted,
+  siteVisitScheduled,
+  estimateSent,
+  won,
+  archived,
+}
+
+extension ProLeadStageX on ProLeadStage {
+  String get label => switch (this) {
+        ProLeadStage.newLead => 'فرصة جديدة',
+        ProLeadStage.contacted => 'تم التواصل',
+        ProLeadStage.siteVisitScheduled => 'موعد معاينة ميدانية',
+        ProLeadStage.estimateSent => 'تم إرسال عرض',
+        ProLeadStage.won => 'تم التعاقد',
+        ProLeadStage.archived => 'مؤرشفة',
+      };
+}
+
+/// رسالة محادثة سياقية (`1-to-1`) مرتبطة مباشرة بطلب خدمة محدد وطرف مهني محدد.
 class RequestMessage {
   const RequestMessage({
     required this.id,
@@ -28,6 +49,8 @@ class RequestMessage {
     this.isSystemScopeNotice = false,
     this.isReadByOwner = false,
     this.isReadByPro = false,
+    this.proParticipantId,
+    this.proParticipantName,
   });
 
   final String id;
@@ -41,6 +64,8 @@ class RequestMessage {
   final bool isSystemScopeNotice;
   final bool isReadByOwner;
   final bool isReadByPro;
+  final String? proParticipantId;
+  final String? proParticipantName;
 
   RequestMessage copyWith({
     String? attachmentName,
@@ -48,6 +73,8 @@ class RequestMessage {
     bool? isSystemScopeNotice,
     bool? isReadByOwner,
     bool? isReadByPro,
+    String? proParticipantId,
+    String? proParticipantName,
   }) {
     return RequestMessage(
       id: id,
@@ -61,6 +88,8 @@ class RequestMessage {
       isSystemScopeNotice: isSystemScopeNotice ?? this.isSystemScopeNotice,
       isReadByOwner: isReadByOwner ?? this.isReadByOwner,
       isReadByPro: isReadByPro ?? this.isReadByPro,
+      proParticipantId: proParticipantId ?? this.proParticipantId,
+      proParticipantName: proParticipantName ?? this.proParticipantName,
     );
   }
 
@@ -76,6 +105,8 @@ class RequestMessage {
         'isSystemScopeNotice': isSystemScopeNotice,
         'isReadByOwner': isReadByOwner,
         'isReadByPro': isReadByPro,
+        'proParticipantId': proParticipantId,
+        'proParticipantName': proParticipantName,
       };
 
   factory RequestMessage.fromJson(Map<String, dynamic> json) {
@@ -92,6 +123,8 @@ class RequestMessage {
       isSystemScopeNotice: json['isSystemScopeNotice'] as bool? ?? false,
       isReadByOwner: json['isReadByOwner'] as bool? ?? false,
       isReadByPro: json['isReadByPro'] as bool? ?? false,
+      proParticipantId: json['proParticipantId'] as String?,
+      proParticipantName: json['proParticipantName'] as String?,
     );
   }
 }
@@ -124,6 +157,9 @@ class ServiceRequest {
     this.status = ServiceRequestStatus.awaitingProReply,
     this.messages = const <RequestMessage>[],
     this.offers = const <PriceOffer>[],
+    this.proStages = const <String, ProLeadStage>{},
+    this.proPrivateNotes = const <String, List<String>>{},
+    this.proSharedFiles = const <String, List<String>>{},
   });
 
   final String id;
@@ -151,6 +187,9 @@ class ServiceRequest {
   final ServiceRequestStatus status;
   final List<RequestMessage> messages;
   final List<PriceOffer> offers;
+  final Map<String, ProLeadStage> proStages;
+  final Map<String, List<String>> proPrivateNotes;
+  final Map<String, List<String>> proSharedFiles;
 
   String get locationLabel {
     if (directorateName != null && directorateName!.isNotEmpty) {
@@ -165,6 +204,9 @@ class ServiceRequest {
         ServiceRequestStatus.offersReceived => 'وصلت عروض أسعار',
         ServiceRequestStatus.offerAccepted => 'تم قبول عرض — بانتظار العقد',
       };
+
+  List<PriceOffer> get visibleOffersForOwner =>
+      offers.where((o) => o.status != PriceOfferStatus.draft).toList();
 
   PriceOffer? findOfferById(String offerId) {
     for (final offer in offers) {
@@ -181,6 +223,82 @@ class ServiceRequest {
     return null;
   }
 
+  /// استرجاع رسائل المحادثة السرية (`1-to-1`) بين المالك ومهني محدد.
+  /// تشمل الرسائل الموجهة لـ `proId` والرسائل المرجعية العامة للطلب (`proParticipantId == null`).
+  List<RequestMessage> messagesForProThread(String? proId) {
+    if (proId == null || proId.isEmpty) {
+      return messages;
+    }
+    return messages
+        .where((m) => m.proParticipantId == null || m.proParticipantId == proId)
+        .toList();
+  }
+
+  /// قائمة المهنيين الذين لديهم محادثة أو عرض سعر فعلي على هذا الطلب بالترتيب.
+  List<({String proId, String proName})> activeProThreads() {
+    final map = <String, String>{};
+    if (targetProId != null && targetProId!.isNotEmpty) {
+      map[targetProId!] = targetProName ?? 'المهني';
+    }
+    for (final m in messages) {
+      if (m.proParticipantId != null && m.proParticipantId!.isNotEmpty) {
+        map.putIfAbsent(
+          m.proParticipantId!,
+          () => (m.proParticipantName?.trim().isNotEmpty ?? false)
+              ? m.proParticipantName!.trim()
+              : m.senderName,
+        );
+      }
+    }
+    for (final o in offers) {
+      if (o.status != PriceOfferStatus.draft && o.proId.isNotEmpty) {
+        map.putIfAbsent(o.proId, () => o.proName);
+      }
+    }
+    return [
+      for (final e in map.entries) (proId: e.key, proName: e.value),
+    ];
+  }
+
+  /// مرحلة المتابعة الداخلية للمهني (`Houzz Pro Lead Stage`).
+  ProLeadStage stageForPro(String proId) {
+    final explicit = proStages[proId];
+    if (explicit != null) return explicit;
+    final offer = findOfferForPro(proId);
+    if (offer != null) {
+      if (offer.status == PriceOfferStatus.accepted) return ProLeadStage.won;
+      if (offer.status != PriceOfferStatus.draft) {
+        return ProLeadStage.estimateSent;
+      }
+    }
+    final hasProReplied = messagesForProThread(proId)
+        .any((m) => m.isFromPro && !m.isSystemScopeNotice);
+    return hasProReplied ? ProLeadStage.contacted : ProLeadStage.newLead;
+  }
+
+  /// جمع كل المرفقات وملفات الموقع ضمن سياق محادثة `1-to-1` محددة.
+  List<String> allFilesForProThread(String? proId) {
+    final seen = <String>{};
+    final result = <String>[];
+    void addIfValid(String? name) {
+      final clean = name?.trim();
+      if (clean != null && clean.isNotEmpty && seen.add(clean)) {
+        result.add(clean);
+      }
+    }
+
+    addIfValid(attachmentName);
+    for (final msg in messagesForProThread(proId)) {
+      addIfValid(msg.attachmentName);
+    }
+    if (proId != null && proSharedFiles[proId] != null) {
+      for (final f in proSharedFiles[proId]!) {
+        addIfValid(f);
+      }
+    }
+    return result;
+  }
+
   ServiceRequest copyWith({
     ServiceRequestVisibility? visibility,
     ServiceRequestStatus? status,
@@ -189,6 +307,9 @@ class ServiceRequest {
     String? attachmentName,
     int? scopeVersion,
     List<String>? scopeHistory,
+    Map<String, ProLeadStage>? proStages,
+    Map<String, List<String>>? proPrivateNotes,
+    Map<String, List<String>>? proSharedFiles,
   }) {
     return ServiceRequest(
       id: id,
@@ -216,6 +337,9 @@ class ServiceRequest {
       status: status ?? this.status,
       messages: messages ?? this.messages,
       offers: offers ?? this.offers,
+      proStages: proStages ?? this.proStages,
+      proPrivateNotes: proPrivateNotes ?? this.proPrivateNotes,
+      proSharedFiles: proSharedFiles ?? this.proSharedFiles,
     );
   }
 
@@ -245,6 +369,9 @@ class ServiceRequest {
         'status': status.name,
         'messages': messages.map((m) => m.toJson()).toList(),
         'offers': offers.map((o) => o.toJson()).toList(),
+        'proStages': proStages.map((k, v) => MapEntry(k, v.name)),
+        'proPrivateNotes': proPrivateNotes,
+        'proSharedFiles': proSharedFiles,
       };
 
   factory ServiceRequest.fromJson(Map<String, dynamic> json) {
@@ -254,6 +381,36 @@ class ServiceRequest {
     final rawHistory = json['scopeHistory'] as List<dynamic>? ?? const [];
     final rawMsgs = json['messages'] as List<dynamic>? ?? const [];
     final rawOffers = json['offers'] as List<dynamic>? ?? const [];
+
+    final rawStages = json['proStages'] as Map<String, dynamic>? ?? const {};
+    final stagesMap = <String, ProLeadStage>{};
+    for (final e in rawStages.entries) {
+      stagesMap[e.key] = ProLeadStage.values.firstWhere(
+        (s) => s.name == e.value.toString(),
+        orElse: () => ProLeadStage.newLead,
+      );
+    }
+
+    final rawNotes =
+        json['proPrivateNotes'] as Map<String, dynamic>? ?? const {};
+    final notesMap = <String, List<String>>{};
+    for (final e in rawNotes.entries) {
+      if (e.value is List<dynamic>) {
+        notesMap[e.key] =
+            (e.value as List<dynamic>).map((x) => x.toString()).toList();
+      }
+    }
+
+    final rawFiles =
+        json['proSharedFiles'] as Map<String, dynamic>? ?? const {};
+    final filesMap = <String, List<String>>{};
+    for (final e in rawFiles.entries) {
+      if (e.value is List<dynamic>) {
+        filesMap[e.key] =
+            (e.value as List<dynamic>).map((x) => x.toString()).toList();
+      }
+    }
+
     return ServiceRequest(
       id: json['id'] as String? ?? '',
       ownerEmail: json['ownerEmail'] as String? ?? '',
@@ -293,6 +450,9 @@ class ServiceRequest {
           .whereType<Map<String, dynamic>>()
           .map(PriceOffer.fromJson)
           .toList(),
+      proStages: stagesMap,
+      proPrivateNotes: notesMap,
+      proSharedFiles: filesMap,
     );
   }
 }

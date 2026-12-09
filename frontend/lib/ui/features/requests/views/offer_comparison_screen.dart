@@ -38,6 +38,18 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
   _OfferSortMode _sortMode = _OfferSortMode.lowestPrice;
   final Set<String> _expandedOfferIds = <String>{};
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isOwnerView) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          widget.requestsRepository.markOffersViewedByOwner(widget.requestId);
+        }
+      });
+    }
+  }
+
   List<PriceOffer> _sortedOffers(List<PriceOffer> raw) {
     final copy = List<PriceOffer>.from(raw);
     copy.sort((a, b) {
@@ -49,8 +61,18 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
           a.status != PriceOfferStatus.accepted) {
         return 1;
       }
+      if (a.status == PriceOfferStatus.declined &&
+          b.status != PriceOfferStatus.declined) {
+        return 1;
+      }
+      if (b.status == PriceOfferStatus.declined &&
+          a.status != PriceOfferStatus.declined) {
+        return -1;
+      }
       return switch (_sortMode) {
-        _OfferSortMode.lowestPrice => a.totalAmount.compareTo(b.totalAmount),
+        _OfferSortMode.lowestPrice => a.currency != b.currency
+            ? a.currency.index.compareTo(b.currency.index)
+            : a.totalAmount.compareTo(b.totalAmount),
         _OfferSortMode.fastestDuration =>
           a.durationDays.compareTo(b.durationDays),
         _OfferSortMode.highestExperience =>
@@ -58,6 +80,39 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
       };
     });
     return copy;
+  }
+
+  Future<void> _declineOffer(ServiceRequest req, PriceOffer offer) async {
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) => _DeclineOfferReasonSheet(proName: offer.proName),
+    );
+    if (reason == null || !mounted) return;
+
+    final ok = widget.requestsRepository.declineOffer(
+      requestId: req.id,
+      offerId: offer.id,
+      reason: reason,
+    );
+    if (!ok || !mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: BunyanColors.proCharcoal,
+          content: Text(
+            'تم إبلاغ ${offer.proName} برفض العرض.',
+            style: const TextStyle(color: Colors.white, fontSize: 12.8),
+          ),
+        ),
+      );
   }
 
   void _acceptOffer(ServiceRequest req, PriceOffer offer) {
@@ -95,7 +150,11 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
           );
         }
 
-        final offers = _sortedOffers(req.offers);
+        final visibleRaw =
+            widget.isOwnerView ? req.visibleOffersForOwner : req.offers;
+        final offers = _sortedOffers(visibleRaw);
+        final distinctCurrencies = offers.map((o) => o.currency).toSet();
+        final hasMixedCurrencies = distinctCurrencies.length > 1;
         final hasAccepted = req.status == ServiceRequestStatus.offerAccepted;
 
         return Scaffold(
@@ -190,6 +249,24 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
+                  if (hasMixedCurrencies) ...[
+                    HouzzStripeTile(
+                      key: const ValueKey<String>(
+                        'mixed_currency_warning_tile',
+                      ),
+                      stripeColor: BunyanColors.proAmber,
+                      backgroundColor: const Color(0xFFFEF8EC),
+                      child: Text(
+                        'توجد عروض بعملات مختلفة (${distinctCurrencies.map((c) => c.label).join(' و ')}) — تُعرض مجمّعة حسب العملة دون تحويل صرف تلقائي.',
+                        style: const TextStyle(
+                          fontSize: 12.2,
+                          fontWeight: FontWeight.w600,
+                          color: BunyanColors.proCharcoal,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (offers.isEmpty)
                     const HouzzSectionCard(
                       padding: EdgeInsets.all(20),
@@ -218,6 +295,7 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
                             });
                           },
                           onAccept: () => _acceptOffer(req, offers[i]),
+                          onDecline: () => _declineOffer(req, offers[i]),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -283,6 +361,7 @@ class _OfferComparisonCard extends StatelessWidget {
     required this.canOwnerAct,
     required this.onToggleExpand,
     required this.onAccept,
+    required this.onDecline,
   });
 
   final PriceOffer offer;
@@ -291,6 +370,7 @@ class _OfferComparisonCard extends StatelessWidget {
   final bool canOwnerAct;
   final VoidCallback onToggleExpand;
   final VoidCallback onAccept;
+  final VoidCallback onDecline;
 
   @override
   Widget build(BuildContext context) {
@@ -384,6 +464,16 @@ class _OfferComparisonCard extends StatelessWidget {
                       fontFeatures: BunyanTypography.tabularNums,
                     ),
                   ),
+                  if (offer.discountAmount > 0)
+                    Text(
+                      'بعد خصم ${formatBunyanAmount(offer.discountAmount)}',
+                      style: const TextStyle(
+                        fontSize: 10.6,
+                        fontWeight: FontWeight.w700,
+                        color: BunyanColors.proEmerald,
+                        fontFeatures: BunyanTypography.tabularNums,
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -396,7 +486,7 @@ class _OfferComparisonCard extends StatelessWidget {
             children: [
               HouzzDotPill(label: statusLabel, dotColor: dotColor),
               Text(
-                '${offer.coverageType.shortLabel} • ${offer.durationDays} يوم • ${offer.milestones.length} مراحل',
+                '${offer.coverageType.shortLabel} • ${offer.durationDays} يوم • ${offer.milestones.length} مراحل • صالح ${offer.validityDays} يوم',
                 style: const TextStyle(
                   fontSize: 11.6,
                   color: BunyanColors.inkMuted,
@@ -406,6 +496,21 @@ class _OfferComparisonCard extends StatelessWidget {
               ),
             ],
           ),
+          if (isDeclined && (offer.declineReason?.isNotEmpty ?? false)) ...[
+            const SizedBox(height: 8),
+            HouzzStripeTile(
+              stripeColor: BunyanColors.dangerInk,
+              backgroundColor: BunyanColors.dangerBg,
+              child: Text(
+                'سبب الرفض: ${offer.declineReason}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: BunyanColors.dangerInk,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           InkWell(
             onTap: onToggleExpand,
@@ -487,31 +592,41 @@ class _OfferComparisonCard extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            for (final item in offer.lineItems)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 3),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '• ${item.title} (${item.quantity % 1 == 0 ? item.quantity.toStringAsFixed(0) : item.quantity} ${item.unit})',
-                                        style: const TextStyle(fontSize: 11.8),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${formatBunyanAmount(item.lineTotal)} ${offer.currency.symbol}',
-                                      style: const TextStyle(
-                                        fontSize: 11.8,
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures:
-                                            BunyanTypography.tabularNums,
-                                      ),
-                                    ),
-                                  ],
+                            if (!offer.showUnitBreakdownToOwner)
+                              const Text(
+                                'تم الاكتفاء بالإجمالي ونطاق العمل دون تفصيل أسعار الوحدات الفردية.',
+                                style: TextStyle(
+                                  fontSize: 11.8,
+                                  color: BunyanColors.inkMuted,
                                 ),
-                              ),
+                              )
+                            else
+                              for (final item in offer.lineItems)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 3),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '• ${item.title} (${item.quantity % 1 == 0 ? item.quantity.toStringAsFixed(0) : item.quantity} ${item.unit})',
+                                          style:
+                                              const TextStyle(fontSize: 11.8),
+                                        ),
+                                      ),
+                                      Text(
+                                        '${formatBunyanAmount(item.lineTotal)} ${offer.currency.symbol}',
+                                        style: const TextStyle(
+                                          fontSize: 11.8,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures:
+                                              BunyanTypography.tabularNums,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                           ],
                           const Divider(
                             color: BunyanColors.proBorder,
@@ -558,35 +673,195 @@ class _OfferComparisonCard extends StatelessWidget {
           ),
           if (canOwnerAct && !isDeclined) ...[
             const SizedBox(height: 12),
-            FilledButton.icon(
-              key: ValueKey<String>('comparison_accept_btn_${offer.id}'),
+            Row(
+              children: [
+                OutlinedButton(
+                  key: ValueKey<String>('comparison_decline_btn_${offer.id}'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: BunyanColors.dangerInk,
+                    side: const BorderSide(color: BunyanColors.proBorder),
+                    minimumSize: const Size(0, 42),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: onDecline,
+                  child: const Text(
+                    'رفض',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    key: ValueKey<String>('comparison_accept_btn_${offer.id}'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: BunyanColors.proCharcoal,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 42),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: isOutdated ? null : onAccept,
+                    icon: Icon(
+                      isOutdated
+                          ? Icons.lock_outline_rounded
+                          : Icons.check_circle_outline_rounded,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isOutdated
+                          ? 'بانتظار تأكيد المهني للنطاق #$currentScopeVersion'
+                          : 'قبول العرض',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DeclineOfferReasonSheet extends StatefulWidget {
+  const _DeclineOfferReasonSheet({required this.proName});
+
+  final String proName;
+
+  @override
+  State<_DeclineOfferReasonSheet> createState() =>
+      _DeclineOfferReasonSheetState();
+}
+
+class _DeclineOfferReasonSheetState extends State<_DeclineOfferReasonSheet> {
+  static const List<String> _presets = <String>[
+    'السعر أعلى من الميزانية المرصودة',
+    'المدة الزمنية طويلة',
+    'تم اختيار عرض آخر أنسب',
+    'تم تعديل متطلبات المشروع',
+  ];
+
+  final TextEditingController _reasonController = TextEditingController();
+  String _selectedPreset = '';
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        18,
+        14,
+        18,
+        18 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'رفض عرض ${widget.proName}',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: BunyanColors.proCharcoal,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'اختر سبب الرفض أو اكتب توضيحاً مختصراً لمقدم الخدمة:',
+              style: TextStyle(
+                fontSize: 12.2,
+                color: BunyanColors.inkMuted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final preset in _presets)
+                  ChoiceChip(
+                    label: Text(preset),
+                    selected: _selectedPreset == preset,
+                    showCheckmark: false,
+                    selectedColor: BunyanColors.proCharcoal,
+                    labelStyle: TextStyle(
+                      fontSize: 11.8,
+                      fontWeight: FontWeight.w600,
+                      color: _selectedPreset == preset
+                          ? Colors.white
+                          : BunyanColors.proCharcoal,
+                    ),
+                    onSelected: (_) {
+                      setState(() {
+                        _selectedPreset = preset;
+                        _reasonController.text = preset;
+                      });
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey<String>('decline_reason_input'),
+              controller: _reasonController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'سبب الرفض',
+                hintText: 'مثال: الميزانية المتاحة أقل من إجمالي العرض',
+              ),
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              key: const ValueKey<String>('confirm_decline_offer_btn'),
               style: FilledButton.styleFrom(
-                backgroundColor: BunyanColors.proCharcoal,
+                backgroundColor: BunyanColors.dangerInk,
                 foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 42),
+                minimumSize: const Size(double.infinity, 44),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              onPressed: isOutdated ? null : onAccept,
-              icon: Icon(
-                isOutdated
-                    ? Icons.lock_outline_rounded
-                    : Icons.check_circle_outline_rounded,
-                size: 18,
-              ),
-              label: Text(
-                isOutdated
-                    ? 'بانتظار تأكيد المهني للنطاق #$currentScopeVersion'
-                    : 'قبول العرض',
-                style: const TextStyle(
-                  fontSize: 13.5,
+              onPressed: () {
+                final text = _reasonController.text.trim();
+                Navigator.of(context).pop(
+                  text.isEmpty ? 'تم اختيار عرض آخر' : text,
+                );
+              },
+              child: const Text(
+                'تأكيد رفض العرض',
+                style: TextStyle(
+                  fontSize: 13.8,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }

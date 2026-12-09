@@ -8,10 +8,7 @@ import 'domain/models/service_request.dart';
 import 'ui/core/layout/adaptive_shell.dart';
 import 'ui/core/motion/bunyan_motion.dart';
 import 'ui/core/theme/bunyan_colors.dart';
-import 'ui/core/theme/bunyan_spacing.dart';
 import 'ui/core/theme/bunyan_theme.dart';
-import 'ui/core/theme/bunyan_typography.dart';
-import 'ui/core/widgets/bunyan_status_badge.dart';
 import 'ui/features/account/views/account_screen.dart';
 import 'ui/features/auth/view_models/auth_session_controller.dart';
 import 'ui/features/auth/views/auth_gateway_screen.dart';
@@ -26,6 +23,7 @@ import 'ui/features/pro_directory/views/public_pro_profile_screen.dart';
 import 'ui/features/pro_setup/views/my_business_tab_screen.dart';
 import 'ui/features/pro_setup/views/pro_profile_setup_screen.dart';
 import 'ui/features/requests/views/contact_pro_screen.dart';
+import 'ui/features/requests/views/houzz_messages_and_projects_tabs.dart';
 import 'ui/features/requests/views/request_details_thread_screen.dart';
 import 'ui/features/requests/views/service_request_screen.dart';
 import 'ui/features/requests/views/service_selection_screen.dart';
@@ -471,7 +469,10 @@ class _BunyanAppState extends State<BunyanApp> {
     );
   }
 
-  void _openRequestThread(ServiceRequest req) {
+  void _openRequestThread(
+    ServiceRequest req, {
+    String? initialProThreadId,
+  }) {
     _navigatorKey.currentState?.push(
       BunyanPageRoute<void>(
         style: BunyanTransitionStyle.slideDirectional,
@@ -480,6 +481,7 @@ class _BunyanAppState extends State<BunyanApp> {
           requestsRepository: _requestsRepo,
           session: _session,
           activeProProfile: _activeVerifiedPro,
+          initialProThreadId: initialProThreadId,
         ),
       ),
     );
@@ -627,7 +629,7 @@ class _BunyanAppState extends State<BunyanApp> {
                   ),
           ),
         ),
-      BunyanTab.myProjects => _MyProjectsTabBody(
+      BunyanTab.myProjects => HouzzOwnerProjectsTab(
           session: _session,
           requestsRepository: _requestsRepo,
           onRequestServiceTap: () => _openServiceSelectionScreen(),
@@ -637,11 +639,15 @@ class _BunyanAppState extends State<BunyanApp> {
           session: _session,
           requestsRepository: _requestsRepo,
         ),
-      BunyanTab.messages => _MessagesTabBody(
+      BunyanTab.messages => HouzzGlobalMessagesTab(
           session: _session,
           requestsRepository: _requestsRepo,
           activeProProfile: _activeVerifiedPro,
-          onOpenRequest: _openRequestThread,
+          onOpenThread: (req, {initialProThreadId}) => _openRequestThread(
+            req,
+            initialProThreadId: initialProThreadId,
+          ),
+          onNewRequestTap: () => _openServiceSelectionScreen(),
         ),
       BunyanTab.account => AccountScreen(
           session: _session,
@@ -695,487 +701,3 @@ class _BunyanAppState extends State<BunyanApp> {
   }
 }
 
-/// تبويب «مشاريعي»: يعرض الحالة الفارغة الموصى بها مع زر «اطلب خدمة» أو قائمة الطلبات الحية.
-class _MyProjectsTabBody extends StatelessWidget {
-  const _MyProjectsTabBody({
-    required this.session,
-    required this.requestsRepository,
-    required this.onRequestServiceTap,
-    required this.onOpenRequest,
-  });
-
-  final AuthSessionController session;
-  final ServiceRequestsRepository requestsRepository;
-  final VoidCallback onRequestServiceTap;
-  final ValueChanged<ServiceRequest> onOpenRequest;
-
-  @override
-  Widget build(BuildContext context) {
-    final myRequests =
-        requestsRepository.requestsForOwner(session.userEmail);
-
-    return ColoredBox(
-      color: BunyanColors.scaffoldBg,
-      child: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(BunyanSpacing.md),
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'مشاريعي وطلباتي',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    if (myRequests.isNotEmpty)
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                        onPressed: onRequestServiceTap,
-                        icon: const Icon(Icons.add_rounded, size: 17),
-                        label: const Text(
-                          'اطلب خدمة',
-                          style: TextStyle(fontSize: 12.5),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                if (myRequests.isEmpty)
-                  BunyanEntranceItem(
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: const BoxDecoration(
-                                color: BunyanColors.primary50,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.assignment_outlined,
-                                size: 28,
-                                color: BunyanColors.primary800,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'ستجد هنا طلباتك بعد إرسالها',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                color: BunyanColors.inkPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'ابدأ بإرسال طلب مباشر لمهني اخترته أو أرسل طلباً لتصلك عروض المهنيين المناسبين.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12.8,
-                                height: 1.45,
-                                color: BunyanColors.inkMuted,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            FilledButton.icon(
-                              key: const ValueKey<String>(
-                                'empty_projects_request_btn',
-                              ),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(180, 44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                              onPressed: onRequestServiceTap,
-                              icon:
-                                  const Icon(Icons.add_task_rounded, size: 18),
-                              label: const Text('اطلب خدمة'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < myRequests.length; i++) ...[
-                    BunyanEntranceItem(
-                      index: i,
-                      child: _OwnerRequestCard(
-                        request: myRequests[i],
-                        onTap: () => onOpenRequest(myRequests[i]),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OwnerRequestCard extends StatelessWidget {
-  const _OwnerRequestCard({
-    required this.request,
-    required this.onTap,
-  });
-
-  final ServiceRequest request;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isReplied = request.status != ServiceRequestStatus.awaitingProReply;
-    final hasUnreadReply =
-        request.messages.any((m) => m.isFromPro && !m.isReadByOwner);
-
-    return Card(
-      child: InkWell(
-        key: ValueKey<String>('owner_request_card_${request.id}'),
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      request.workType,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: BunyanColors.inkPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  BunyanStatusBadge(
-                    label: request.statusLabel,
-                    type: isReplied
-                        ? BunyanBadgeType.verified
-                        : BunyanBadgeType.warning,
-                    icon: isReplied
-                        ? Icons.mark_chat_read_outlined
-                        : Icons.schedule_rounded,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              Text(
-                request.targetProName != null
-                    ? 'إلى: ${request.targetProName}'
-                    : 'طلب منشور للمهنيين المناسبين',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: BunyanColors.primary800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${request.projectTitle} • ${request.locationLabel}',
-                style: const TextStyle(
-                  fontSize: 12.2,
-                  color: BunyanColors.inkMuted,
-                ),
-              ),
-              if (request.offers.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: BunyanColors.primary50,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      request.offers.length == 1
-                          ? 'عرض سعر واحد مستلم'
-                          : '${request.offers.length} عروض أسعار مستلمة',
-                      style: const TextStyle(
-                        fontSize: 11.4,
-                        fontWeight: FontWeight.w700,
-                        color: BunyanColors.primary800,
-                        fontFeatures: BunyanTypography.tabularNums,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    hasUnreadReply
-                        ? 'رسالة جديدة من المهني'
-                        : '${request.messages.length} رسالة في المحادثة',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight:
-                          hasUnreadReply ? FontWeight.w700 : FontWeight.w500,
-                      color: hasUnreadReply
-                          ? BunyanColors.accent700
-                          : BunyanColors.inkMuted,
-                      fontFeatures: BunyanTypography.tabularNums,
-                    ),
-                  ),
-                  const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'فتح الطلب والمحادثة',
-                        style: TextStyle(
-                          fontSize: 12.4,
-                          fontWeight: FontWeight.w700,
-                          color: BunyanColors.primary800,
-                        ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 13,
-                        color: BunyanColors.primary800,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// تبويب «الرسائل»: يعرض المحادثات الفعلية المرتبطة بالطلبات بدون عدّادات وهمية.
-class _MessagesTabBody extends StatelessWidget {
-  const _MessagesTabBody({
-    required this.session,
-    required this.requestsRepository,
-    required this.activeProProfile,
-    required this.onOpenRequest,
-  });
-
-  final AuthSessionController session;
-  final ServiceRequestsRepository requestsRepository;
-  final DirectoryProProfile? activeProProfile;
-  final ValueChanged<ServiceRequest> onOpenRequest;
-
-  @override
-  Widget build(BuildContext context) {
-    final ownerReqs = requestsRepository.requestsForOwner(session.userEmail);
-    final proReqs = requestsRepository.incomingRequestsForPro(activeProProfile);
-
-    final seenIds = <String>{};
-    final combined = <ServiceRequest>[];
-    for (final r in [...proReqs, ...ownerReqs]) {
-      if (seenIds.add(r.id)) {
-        combined.add(r);
-      }
-    }
-
-    return ColoredBox(
-      color: BunyanColors.scaffoldBg,
-      child: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(BunyanSpacing.md),
-              children: [
-                Text(
-                  'الرسائل',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 14),
-                if (combined.isEmpty)
-                  BunyanEntranceItem(
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              decoration: const BoxDecoration(
-                                color: BunyanColors.primary50,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.chat_bubble_outline_rounded,
-                                size: 28,
-                                color: BunyanColors.primary800,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            const Text(
-                              'لا توجد رسائل بعد',
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                color: BunyanColors.inkPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'عند مراسلة مهني أو استقبال رد على طلبك، ستفتح المحادثة المرتبطة بالطلب هنا.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12.8,
-                                height: 1.45,
-                                color: BunyanColors.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < combined.length; i++) ...[
-                    BunyanEntranceItem(
-                      index: i,
-                      child: _MessageThreadTile(
-                        request: combined[i],
-                        actingAsPro: combined[i].ownerEmail !=
-                                session.userEmail?.trim().toLowerCase() &&
-                            activeProProfile != null,
-                        onTap: () => onOpenRequest(combined[i]),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MessageThreadTile extends StatelessWidget {
-  const _MessageThreadTile({
-    required this.request,
-    required this.actingAsPro,
-    required this.onTap,
-  });
-
-  final ServiceRequest request;
-  final bool actingAsPro;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final lastMsg = request.messages.isNotEmpty ? request.messages.last : null;
-    final unread = request.messages.where((m) {
-      if (actingAsPro) return !m.isFromPro && !m.isReadByPro;
-      return m.isFromPro && !m.isReadByOwner;
-    }).length;
-
-    return Card(
-      child: ListTile(
-        key: ValueKey<String>('message_thread_tile_${request.id}'),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: CircleAvatar(
-          backgroundColor:
-              unread > 0 ? BunyanColors.accent500 : BunyanColors.primary800,
-          child: const Icon(
-            Icons.chat_bubble_outline_rounded,
-            size: 18,
-            color: Colors.white,
-          ),
-        ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                actingAsPro
-                    ? request.ownerName
-                    : (request.targetProName ?? request.workType),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            if (unread > 0)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: BunyanColors.accent500,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  '$unread',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: BunyanTypography.tabularNums,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${request.workType} • ${request.locationLabel}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.8,
-                color: BunyanColors.primary800,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (lastMsg != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                lastMsg.text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-            ],
-          ],
-        ),
-        onTap: onTap,
-      ),
-    );
-  }
-}

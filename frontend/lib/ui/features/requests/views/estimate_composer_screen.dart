@@ -114,9 +114,13 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
   late OfferPricingMode _pricingMode;
 
   late final TextEditingController _lumpSumController;
+  late final TextEditingController _discountController;
   late final TextEditingController _includedController;
   late final TextEditingController _excludedController;
   late final TextEditingController _durationController;
+
+  late int _validityDays;
+  late bool _showUnitBreakdownToOwner;
 
   late final List<_EditableLineItem> _items;
   late final List<_EditableMilestone> _milestones;
@@ -134,10 +138,18 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
             ? OfferCoverageType.designAndSupervision
             : OfferCoverageType.laborOnly);
     _pricingMode = existing?.pricingMode ?? OfferPricingMode.lumpSum;
+    _validityDays = existing?.validityDays ?? 15;
+    _showUnitBreakdownToOwner = existing?.showUnitBreakdownToOwner ?? true;
 
     _lumpSumController = TextEditingController(
       text: (existing != null && existing.lumpSumAmount > 0)
           ? existing.lumpSumAmount.toStringAsFixed(0)
+          : '',
+    )..addListener(_onValueChanged);
+
+    _discountController = TextEditingController(
+      text: (existing != null && existing.discountAmount > 0)
+          ? existing.discountAmount.toStringAsFixed(0)
           : '',
     )..addListener(_onValueChanged);
 
@@ -217,6 +229,9 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
     _lumpSumController
       ..removeListener(_onValueChanged)
       ..dispose();
+    _discountController
+      ..removeListener(_onValueChanged)
+      ..dispose();
     _includedController.dispose();
     _excludedController.dispose();
     _durationController
@@ -231,11 +246,23 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
     super.dispose();
   }
 
-  double get _computedTotal {
+  double get _computedSubtotal {
     if (_pricingMode == OfferPricingMode.lumpSum) {
       return _parseNumber(_lumpSumController.text);
     }
     return _items.fold<double>(0, (sum, item) => sum + item.lineTotal);
+  }
+
+  double get _discountAmount {
+    final raw = _parseNumber(_discountController.text);
+    if (raw <= 0) return 0;
+    return raw;
+  }
+
+  double get _computedTotal {
+    return (_computedSubtotal - _discountAmount)
+        .clamp(0, double.infinity)
+        .toDouble();
   }
 
   int get _milestonesPercentageSum =>
@@ -307,10 +334,13 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
   }
 
   String? _validate() {
-    if (_computedTotal <= 0) {
+    if (_computedSubtotal <= 0) {
       return _pricingMode == OfferPricingMode.lumpSum
           ? 'يرجى إدخال قيمة إجمالية صحيحة أكبر من صفر.'
           : 'يرجى إدخال كمية وسعر صحيحين لبند واحد على الأقل.';
+    }
+    if (_discountAmount >= _computedSubtotal) {
+      return 'قيمة الخصم يجب أن تكون أقل من المجموع الفرعي.';
     }
     if (_pricingMode == OfferPricingMode.itemizedUnits) {
       for (var i = 0; i < _items.length; i++) {
@@ -368,6 +398,9 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
       lumpSumAmount: _pricingMode == OfferPricingMode.lumpSum
           ? _parseNumber(_lumpSumController.text)
           : 0,
+      discountAmount: _discountAmount,
+      validityDays: _validityDays,
+      showUnitBreakdownToOwner: _showUnitBreakdownToOwner,
       lineItems: _pricingMode == OfferPricingMode.itemizedUnits
           ? _items
               .map(
@@ -426,6 +459,397 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
     );
   }
 
+  void _applyTemplate(EstimateTemplate template) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _coverageType = template.coverageType;
+      _pricingMode = template.pricingMode;
+      _durationController.text = '${template.defaultDurationDays}';
+      _includedController.text = template.includedScope;
+      _excludedController.text = template.excludedScope;
+
+      for (final oldItem in _items) {
+        oldItem.dispose();
+      }
+      _items.clear();
+      if (template.lineItems.isNotEmpty) {
+        for (final item in template.lineItems) {
+          _items.add(
+            _EditableLineItem(
+              id: 'item_${_seed++}',
+              title: item.title,
+              unit: item.unit,
+              qtyText: item.quantity % 1 == 0
+                  ? item.quantity.toStringAsFixed(0)
+                  : item.quantity.toString(),
+              priceText: item.unitPrice % 1 == 0
+                  ? item.unitPrice.toStringAsFixed(0)
+                  : item.unitPrice.toString(),
+            ),
+          );
+        }
+      } else {
+        _items.add(
+          _EditableLineItem(
+            id: 'item_${_seed++}',
+            title: widget.request.workType,
+            unit: 'م²',
+            qtyText: '1',
+            priceText: '',
+          ),
+        );
+      }
+
+      if (template.milestones.isNotEmpty) {
+        for (final oldMs in _milestones) {
+          oldMs.dispose();
+        }
+        _milestones.clear();
+        for (final m in template.milestones) {
+          _milestones.add(
+            _EditableMilestone(
+              id: 'ms_${_seed++}',
+              title: m.title,
+              pctText: '${m.percentage}',
+              daysText: '${m.estimatedDays}',
+            ),
+          );
+        }
+      }
+
+      _validationError = null;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم تطبيق نموذج: ${template.title}')),
+    );
+  }
+
+  Future<void> _openTemplatePickerSheet() async {
+    final templates = widget.requestsRepository.templatesForCategory(
+      widget.request.categoryId,
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'نماذج التسعير الجاهزة',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: BunyanColors.proCharcoal,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'اختر نموذجاً لتعبئة البنود ومراحل التسليم ونطاق العمل بنقرة واحدة:',
+                  style: TextStyle(fontSize: 12.2, color: BunyanColors.inkMuted),
+                ),
+                const SizedBox(height: 12),
+                for (final t in templates)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: InkWell(
+                      key: ValueKey<String>('estimate_template_item_${t.id}'),
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        Navigator.of(sheetCtx).pop();
+                        _applyTemplate(t);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: BunyanColors.proTileBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: BunyanColors.proBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    t.title,
+                                    style: const TextStyle(
+                                      fontSize: 13.8,
+                                      fontWeight: FontWeight.w800,
+                                      color: BunyanColors.proCharcoal,
+                                    ),
+                                  ),
+                                ),
+                                HouzzDotPill(
+                                  label: t.pricingMode.label,
+                                  dotColor: BunyanColors.proBlue,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '${t.lineItems.length} بنود • ${t.milestones.length} مراحل • ${t.defaultDurationDays} يوم',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: BunyanColors.inkMuted,
+                                fontFeatures: BunyanTypography.tabularNums,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openSaveTemplateDialog() async {
+    final savedTitle = await showDialog<String>(
+      context: context,
+      builder: (dlgCtx) => _SaveTemplateDialog(
+        initialTitle: 'نموذج ${widget.request.workType}',
+      ),
+    );
+    if (savedTitle == null || savedTitle.isEmpty || !mounted) return;
+
+    final preview = _buildDraftPreviewOffer();
+    widget.requestsRepository.saveCustomTemplate(
+      title: savedTitle,
+      categoryId: widget.request.categoryId,
+      coverageType: preview.coverageType,
+      pricingMode: preview.pricingMode,
+      durationDays: preview.durationDays,
+      lineItems: preview.lineItems,
+      milestones: preview.milestones,
+      includedScope: preview.includedScope,
+      excludedScope: preview.excludedScope,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم حفظ "$savedTitle" في نماذجك الجاهزة.')),
+    );
+  }
+
+  Future<void> _openActionsSheet() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) {
+        var localShowUnit = _showUnitBreakdownToOwner;
+        final existing = widget.existingOffer;
+        final String receiptLabel;
+        final Color receiptColor;
+        if (existing == null || existing.status == PriceOfferStatus.draft) {
+          receiptLabel = 'لم يُرسل للمالك بعد (مسودة)';
+          receiptColor = BunyanColors.inkHint;
+        } else if (existing.viewedByOwnerAt != null) {
+          receiptLabel = 'اطّلع المالك على العرض';
+          receiptColor = BunyanColors.proEmerald;
+        } else {
+          receiptLabel = 'تم الإرسال — بانتظار اطلاع المالك';
+          receiptColor = BunyanColors.proBlue;
+        }
+
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'إجراءات عرض السعر',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: BunyanColors.proCharcoal,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    HouzzStripeTile(
+                      stripeColor: receiptColor,
+                      child: Row(
+                        children: [
+                          const Text(
+                            'حالة التتبع:',
+                            style: TextStyle(
+                              fontSize: 12.2,
+                              fontWeight: FontWeight.w700,
+                              color: BunyanColors.inkMuted,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              receiptLabel,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: receiptColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SwitchListTile.adaptive(
+                      key: const ValueKey<String>('toggle_unit_breakdown_switch'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'إظهار تفصيل سعر الوحدة والكمية للمالك',
+                        style: TextStyle(
+                          fontSize: 13.2,
+                          fontWeight: FontWeight.w700,
+                          color: BunyanColors.proCharcoal,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'عند الإيقاف يرى المالك الإجمالي ونطاق العمل دون أسعار الوحدات الفردية.',
+                        style: TextStyle(fontSize: 11.6, color: BunyanColors.inkMuted),
+                      ),
+                      value: localShowUnit,
+                      onChanged: (val) {
+                        setSheetState(() => localShowUnit = val);
+                        setState(() => _showUnitBreakdownToOwner = val);
+                      },
+                    ),
+                    const Divider(color: BunyanColors.proBorder),
+                    ListTile(
+                      key: const ValueKey<String>('action_load_template_btn'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.auto_awesome_mosaic_outlined,
+                        color: BunyanColors.proBlue,
+                      ),
+                      title: const Text(
+                        'تطبيق نموذج تسعير جاهز',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onTap: () => Navigator.of(sheetCtx).pop('template'),
+                    ),
+                    ListTile(
+                      key: const ValueKey<String>('estimate_save_draft_btn'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.save_outlined,
+                        color: BunyanColors.proCharcoal,
+                      ),
+                      title: const Text(
+                        'حفظ كمسودة (دون إشعار المالك)',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onTap: () => Navigator.of(sheetCtx).pop('draft'),
+                    ),
+                    ListTile(
+                      key: const ValueKey<String>('estimate_save_template_btn'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        Icons.bookmark_add_outlined,
+                        color: BunyanColors.proEmerald,
+                      ),
+                      title: const Text(
+                        'حفظ هذا العرض كنموذج جاهز',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onTap: () => Navigator.of(sheetCtx).pop('save_template'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'template':
+        await _openTemplatePickerSheet();
+      case 'draft':
+        _saveDraft();
+      case 'save_template':
+        await _openSaveTemplateDialog();
+    }
+  }
+
+  void _saveDraft() {
+    FocusScope.of(context).unfocus();
+    final preview = _buildDraftPreviewOffer();
+    final saved = widget.requestsRepository.submitOrUpdateOffer(
+      requestId: widget.request.id,
+      pro: widget.proProfile,
+      proContractTemplateName: widget.proContractTemplateName,
+      currency: preview.currency,
+      coverageType: preview.coverageType,
+      pricingMode: preview.pricingMode,
+      lumpSumAmount: preview.lumpSumAmount,
+      discountAmount: _discountAmount,
+      validityDays: _validityDays,
+      showUnitBreakdownToOwner: _showUnitBreakdownToOwner,
+      lineItems: preview.lineItems,
+      includedScope: preview.includedScope,
+      excludedScope: preview.excludedScope,
+      durationDays: preview.durationDays,
+      milestones: preview.milestones,
+      senderEmail: widget.proEmail,
+      asDraft: true,
+    );
+    if (!mounted) return;
+    Navigator.of(context).pop(saved);
+  }
+
   void _submit() {
     FocusScope.of(context).unfocus();
     final error = _validate();
@@ -443,6 +867,9 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
       coverageType: preview.coverageType,
       pricingMode: preview.pricingMode,
       lumpSumAmount: preview.lumpSumAmount,
+      discountAmount: _discountAmount,
+      validityDays: _validityDays,
+      showUnitBreakdownToOwner: _showUnitBreakdownToOwner,
       lineItems: preview.lineItems,
       includedScope: preview.includedScope,
       excludedScope: preview.excludedScope,
@@ -484,16 +911,19 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
         ),
         title: Text(
           isUpdating ? 'تحديث وتأكيد عرض السعر' : 'إعداد عرض السعر',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 15.2,
+            fontSize: 14.4,
             fontWeight: FontWeight.w800,
             color: BunyanColors.proCharcoal,
           ),
         ),
-        centerTitle: true,
+        centerTitle: false,
+        titleSpacing: 0,
         actions: [
           Padding(
-            padding: const EdgeInsetsDirectional.only(end: 12),
+            padding: const EdgeInsetsDirectional.only(end: 4),
             child: Center(
               child: HouzzDotPill(
                 label: 'النطاق #${widget.request.scopeVersion}',
@@ -501,6 +931,21 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
               ),
             ),
           ),
+          TextButton.icon(
+            key: const ValueKey<String>('estimate_actions_menu_btn'),
+            style: TextButton.styleFrom(
+              foregroundColor: BunyanColors.proCharcoal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 36),
+            ),
+            onPressed: _openActionsSheet,
+            icon: const Icon(Icons.more_horiz_rounded, size: 18),
+            label: const Text(
+              'إجراءات',
+              style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
@@ -571,15 +1016,22 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
                     ],
 
                     // ترويسة المستند على طراز Houzz Pro (`M09`)
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         HouzzDotPill(
-                          label: isUpdating ? 'قيد التحديث' : 'مسودة',
-                          dotColor: isUpdating
+                          label: widget.existingOffer?.status ==
+                                  PriceOfferStatus.draft
+                              ? 'مسودة محفوظة'
+                              : (isUpdating ? 'قيد التحديث' : 'مسودة'),
+                          dotColor: isUpdating &&
+                                  widget.existingOffer?.status !=
+                                      PriceOfferStatus.draft
                               ? BunyanColors.proAmber
                               : BunyanColors.inkHint,
                         ),
-                        const SizedBox(width: 8),
                         Text(
                           widget.existingOffer?.code ?? 'عرض سعر جديد',
                           style: const TextStyle(
@@ -587,6 +1039,32 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
                             fontWeight: FontWeight.w600,
                             color: BunyanColors.inkMuted,
                             fontFeatures: BunyanTypography.tabularNums,
+                          ),
+                        ),
+                        TextButton.icon(
+                          key: const ValueKey<String>(
+                            'open_estimate_templates_btn',
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: BunyanColors.proBlue,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: _openTemplatePickerSheet,
+                          icon: const Icon(
+                            Icons.auto_awesome_mosaic_outlined,
+                            size: 15,
+                          ),
+                          label: const Text(
+                            'نماذج جاهزة',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
@@ -902,6 +1380,124 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'خصم إضافي (اختياري)',
+                                  style: TextStyle(
+                                    fontSize: 12.6,
+                                    color: BunyanColors.inkMuted,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 112,
+                                child: Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: TextField(
+                                    key: const ValueKey<String>(
+                                      'estimate_discount_input',
+                                    ),
+                                    controller: _discountController,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 13.2,
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures:
+                                          BunyanTypography.tabularNums,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText: '0',
+                                      suffixText: _currency.symbol,
+                                      isDense: true,
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 8,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              const Text(
+                                'صلاحية العرض',
+                                style: TextStyle(
+                                  fontSize: 12.6,
+                                  color: BunyanColors.inkMuted,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Wrap(
+                                  alignment: WrapAlignment.end,
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final days in const <int>[7, 15, 30])
+                                      ChoiceChip(
+                                        key: ValueKey<String>(
+                                          'validity_days_$days',
+                                        ),
+                                        label: Text('$days يوم'),
+                                        selected: _validityDays == days,
+                                        showCheckmark: false,
+                                        labelStyle: TextStyle(
+                                          fontSize: 11.4,
+                                          fontWeight: FontWeight.w700,
+                                          color: _validityDays == days
+                                              ? Colors.white
+                                              : BunyanColors.proCharcoal,
+                                        ),
+                                        selectedColor: BunyanColors.proCharcoal,
+                                        backgroundColor: Colors.white,
+                                        visualDensity: VisualDensity.compact,
+                                        onSelected: (_) => setState(
+                                          () => _validityDays = days,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_discountAmount > 0) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'المجموع الفرعي',
+                                  style: TextStyle(
+                                    fontSize: 12.4,
+                                    color: BunyanColors.inkMuted,
+                                  ),
+                                ),
+                                Text(
+                                  '${formatBunyanAmount(_computedSubtotal)} ${_currency.symbol}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: BunyanColors.inkMuted,
+                                    fontFeatures: BunyanTypography.tabularNums,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                           const Divider(
                             color: BunyanColors.proBorder,
                             height: 22,
@@ -1693,6 +2289,63 @@ class _EstimatePreviewSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SaveTemplateDialog extends StatefulWidget {
+  const _SaveTemplateDialog({required this.initialTitle});
+
+  final String initialTitle;
+
+  @override
+  State<_SaveTemplateDialog> createState() => _SaveTemplateDialogState();
+}
+
+class _SaveTemplateDialogState extends State<_SaveTemplateDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialTitle);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(
+        'حفظ كنموذج تسعير جاهز',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      ),
+      content: TextField(
+        key: const ValueKey<String>('save_template_title_input'),
+        controller: _controller,
+        decoration: const InputDecoration(
+          labelText: 'اسم النموذج',
+          hintText: 'مثال: تسعير لياسة واجهات',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          key: const ValueKey<String>('confirm_save_template_btn'),
+          style: FilledButton.styleFrom(
+            backgroundColor: BunyanColors.proCharcoal,
+          ),
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('حفظ النموذج'),
+        ),
+      ],
     );
   }
 }

@@ -53,8 +53,9 @@ extension OfferPricingModeX on OfferPricingMode {
       };
 }
 
-/// دورة حياة عرض السعر بين المهني والمالك (شاملة قفل النطاق).
+/// دورة حياة عرض السعر بين المهني والمالك (شاملة المسودات وقفل النطاق).
 enum PriceOfferStatus {
+  draft,
   sent,
   needsReconfirmation,
   accepted,
@@ -63,10 +64,11 @@ enum PriceOfferStatus {
 
 extension PriceOfferStatusX on PriceOfferStatus {
   String get label => switch (this) {
+        PriceOfferStatus.draft => 'مسودة محفوظة',
         PriceOfferStatus.sent => 'مُرسل وبانتظار قرار المالك',
         PriceOfferStatus.needsReconfirmation => 'يحتاج تأكيد النطاق المحدّث',
         PriceOfferStatus.accepted => 'مقبول — جاهز للعقد',
-        PriceOfferStatus.declined => 'مغلق (تم اختيار عرض آخر)',
+        PriceOfferStatus.declined => 'مغلق',
       };
 }
 
@@ -230,6 +232,11 @@ class PriceOffer {
     required this.durationDays,
     required this.milestones,
     this.status = PriceOfferStatus.sent,
+    this.discountAmount = 0,
+    this.validityDays = 15,
+    this.showUnitBreakdownToOwner = true,
+    this.declineReason,
+    this.viewedByOwnerAt,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -259,19 +266,28 @@ class PriceOffer {
   final int durationDays;
   final List<OfferMilestone> milestones;
   final PriceOfferStatus status;
+  final double discountAmount;
+  final int validityDays;
+  final bool showUnitBreakdownToOwner;
+  final String? declineReason;
+  final DateTime? viewedByOwnerAt;
   final DateTime createdAt;
   final DateTime updatedAt;
 
   String get code => 'ES-${id.replaceAll('off_', '')}';
 
-  double get totalAmount {
+  double get subtotalAmount {
     if (pricingMode == OfferPricingMode.lumpSum) {
       return lumpSumAmount;
     }
     return lineItems.fold<double>(0, (sum, item) => sum + item.lineTotal);
   }
 
-  String get formattedTotal => '${formatBunyanAmount(totalAmount)} ${currency.symbol}';
+  double get totalAmount =>
+      (subtotalAmount - discountAmount).clamp(0, double.infinity).toDouble();
+
+  String get formattedTotal =>
+      '${formatBunyanAmount(totalAmount)} ${currency.symbol}';
 
   bool isOutdatedForScope(int currentScopeVersion) =>
       status == PriceOfferStatus.needsReconfirmation ||
@@ -289,6 +305,11 @@ class PriceOffer {
     int? durationDays,
     List<OfferMilestone>? milestones,
     PriceOfferStatus? status,
+    double? discountAmount,
+    int? validityDays,
+    bool? showUnitBreakdownToOwner,
+    String? declineReason,
+    DateTime? viewedByOwnerAt,
     DateTime? updatedAt,
   }) {
     return PriceOffer(
@@ -317,6 +338,12 @@ class PriceOffer {
       durationDays: durationDays ?? this.durationDays,
       milestones: milestones ?? this.milestones,
       status: status ?? this.status,
+      discountAmount: discountAmount ?? this.discountAmount,
+      validityDays: validityDays ?? this.validityDays,
+      showUnitBreakdownToOwner:
+          showUnitBreakdownToOwner ?? this.showUnitBreakdownToOwner,
+      declineReason: declineReason ?? this.declineReason,
+      viewedByOwnerAt: viewedByOwnerAt ?? this.viewedByOwnerAt,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -348,6 +375,11 @@ class PriceOffer {
         'durationDays': durationDays,
         'milestones': milestones.map((e) => e.toJson()).toList(),
         'status': status.name,
+        'discountAmount': discountAmount,
+        'validityDays': validityDays,
+        'showUnitBreakdownToOwner': showUnitBreakdownToOwner,
+        'declineReason': declineReason,
+        'viewedByOwnerAt': viewedByOwnerAt?.toIso8601String(),
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
       };
@@ -406,11 +438,48 @@ class PriceOffer {
         (s) => s.name == statusName,
         orElse: () => PriceOfferStatus.sent,
       ),
+      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
+      validityDays: (json['validityDays'] as num?)?.toInt() ?? 15,
+      showUnitBreakdownToOwner:
+          json['showUnitBreakdownToOwner'] as bool? ?? true,
+      declineReason: json['declineReason'] as String?,
+      viewedByOwnerAt: json['viewedByOwnerAt'] != null
+          ? DateTime.tryParse(json['viewedByOwnerAt'] as String)
+          : null,
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
           DateTime.now(),
     );
   }
+}
+
+/// قالب تسعير جاهز أو محفوظ من المهني (مستوحى من Houzz Pro M01 Create from Template).
+class EstimateTemplate {
+  const EstimateTemplate({
+    required this.id,
+    required this.title,
+    required this.categoryId,
+    required this.coverageType,
+    required this.pricingMode,
+    required this.defaultDurationDays,
+    required this.lineItems,
+    required this.milestones,
+    required this.includedScope,
+    this.excludedScope = '',
+    this.isCustom = false,
+  });
+
+  final String id;
+  final String title;
+  final String categoryId;
+  final OfferCoverageType coverageType;
+  final OfferPricingMode pricingMode;
+  final int defaultDurationDays;
+  final List<OfferLineItem> lineItems;
+  final List<OfferMilestone> milestones;
+  final String includedScope;
+  final String excludedScope;
+  final bool isCustom;
 }
 

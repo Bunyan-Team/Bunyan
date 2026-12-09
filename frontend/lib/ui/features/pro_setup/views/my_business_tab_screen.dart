@@ -29,6 +29,7 @@ enum _ProLeadFilter {
   unreplied,
   direct,
   published,
+  archived,
 }
 
 /// شاشة تبويب «أعمالي» للمهني على طراز Houzz Pro (`M06` و`G02` و`M16`):
@@ -53,6 +54,14 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
   _BusinessWorkspaceTab _selectedTab = _BusinessWorkspaceTab.leads;
   _ProLeadFilter _leadFilter = _ProLeadFilter.all;
   int _previousTabIndex = 0;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   void _selectWorkspaceTab(_BusinessWorkspaceTab tab) {
     if (_selectedTab == tab) return;
@@ -177,6 +186,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
       ),
     );
     if (savedOffer != null && context.mounted) {
+      final isDraft = savedOffer.status == PriceOfferStatus.draft;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -184,12 +194,135 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
             behavior: SnackBarBehavior.floating,
             backgroundColor: BunyanColors.proCharcoal,
             content: Text(
-              'تم إرسال عرض السعر (${savedOffer.code}) بقيمة ${savedOffer.formattedTotal}.',
+              isDraft
+                  ? 'تم حفظ مسودة العرض (${savedOffer.code}) الخاصة بك.'
+                  : 'تم إرسال عرض السعر (${savedOffer.code}) بقيمة ${savedOffer.formattedTotal}.',
               style: const TextStyle(color: Colors.white, fontSize: 12.8),
             ),
           ),
         );
     }
+  }
+
+  Future<void> _openCreateNewSheet(
+    BuildContext context,
+    DirectoryProProfile? activePro,
+    List<ServiceRequest> incomingRequests,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'إنشاء جديد',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: BunyanColors.proCharcoal,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ListTile(
+                  key: const ValueKey<String>('create_sheet_estimate_btn'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(
+                    backgroundColor: BunyanColors.proSquircleBg,
+                    child: Icon(
+                      Icons.calculate_outlined,
+                      color: BunyanColors.proTerracotta,
+                    ),
+                  ),
+                  title: const Text(
+                    'إعداد عرض سعر لفرصة',
+                    style: TextStyle(fontSize: 13.8, fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'تسعير بنود أو مقطوعية أو استيراد قالب تسعير جاهز',
+                    style: TextStyle(fontSize: 11.8, color: BunyanColors.inkMuted),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _openQuickEstimateAction(context, activePro, incomingRequests);
+                  },
+                ),
+                ListTile(
+                  key: const ValueKey<String>('create_sheet_portfolio_btn'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(
+                    backgroundColor: BunyanColors.proSquircleBg,
+                    child: Icon(
+                      Icons.photo_library_outlined,
+                      color: BunyanColors.proBlue,
+                    ),
+                  ),
+                  title: const Text(
+                    'إضافة أعمال لمعرضك المهني',
+                    style: TextStyle(fontSize: 13.8, fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'تحديث ألبومات الأعمال ومناطق التغطية وصيغة العقد',
+                    style: TextStyle(fontSize: 11.8, color: BunyanColors.inkMuted),
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetCtx).pop();
+                    _openSetupScreen(context);
+                  },
+                ),
+                if (activePro != null)
+                  ListTile(
+                    key: const ValueKey<String>('create_sheet_preview_btn'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      backgroundColor: BunyanColors.proSquircleBg,
+                      child: Icon(
+                        Icons.storefront_outlined,
+                        color: BunyanColors.proEmerald,
+                      ),
+                    ),
+                    title: const Text(
+                      'معاينة ملفك العام في الدليل',
+                      style: TextStyle(fontSize: 13.8, fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'عرض الصفحة كما تظهر لأصحاب المشاريع في بُنيان',
+                      style: TextStyle(
+                        fontSize: 11.8,
+                        color: BunyanColors.inkMuted,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      _openPublicProfilePreview(context, activePro);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _activateDemoApproval(BuildContext context) {
@@ -207,7 +340,6 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         const SnackBar(
-          behavior: SnackBarBehavior.floating,
           backgroundColor: BunyanColors.proCharcoal,
           content: Text(
             'تم اعتماد حسابك المهني في وضع التجربة وتفعيل الفرص وعروض الأسعار.',
@@ -298,7 +430,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 680),
                       child: Container(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
                         decoration: const BoxDecoration(
                           border: Border(
                             bottom: BorderSide(color: BunyanColors.proBorder),
@@ -317,7 +449,11 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
                                       const Text(
                                         'أعمالي',
@@ -328,7 +464,6 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                                           letterSpacing: -0.3,
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
                                       HouzzDotPill(
                                         label: badgeLabel,
                                         dotColor: dotColor,
@@ -353,6 +488,37 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                               ),
                             ),
                             if (isVerified) ...[
+                              FilledButton.icon(
+                                key: const ValueKey<String>(
+                                  'pro_create_new_sheet_btn',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: BunyanColors.proCharcoal,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: const Size(0, 34),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                onPressed: () => _openCreateNewSheet(
+                                  context,
+                                  activePro,
+                                  incomingRequests,
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 16),
+                                label: const Text(
+                                  'إنشاء',
+                                  style: TextStyle(
+                                    fontSize: 11.8,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
                               if (activePro != null)
                                 _HeaderCircleAction(
                                   buttonKey: const ValueKey<String>(
@@ -365,7 +531,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                                     activePro,
                                   ),
                                 ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
                               _HeaderCircleAction(
                                 buttonKey: const ValueKey<String>(
                                   'open_pro_setup_from_business_btn',
@@ -388,7 +554,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 680),
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                       children: [
                         if (isVerified) ...[
                           _buildVerifiedWorkspace(
@@ -636,38 +802,124 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
     required List<ServiceRequest> incomingRequests,
     required String fallbackBusinessName,
   }) {
-    final unrepliedCount = incomingRequests
+    final activeProId = activePro?.id ?? '';
+    final activeLeads = activeProId.isEmpty
+        ? incomingRequests
+        : incomingRequests
+            .where((r) => r.stageForPro(activeProId) != ProLeadStage.archived)
+            .toList();
+    final archivedLeads = activeProId.isEmpty
+        ? const <ServiceRequest>[]
+        : incomingRequests
+            .where((r) => r.stageForPro(activeProId) == ProLeadStage.archived)
+            .toList();
+
+    final unrepliedCount = activeLeads
         .where((r) => r.status == ServiceRequestStatus.awaitingProReply)
         .length;
-    final directCount = incomingRequests
+    final directCount = activeLeads
         .where((r) => r.visibility == ServiceRequestVisibility.direct)
         .length;
-    final publishedCount = incomingRequests
+    final publishedCount = activeLeads
         .where((r) => r.visibility == ServiceRequestVisibility.published)
         .length;
-    final proOffers = widget.requestsRepository.offersByPro(activePro?.id);
-    final acceptedProjects = incomingRequests
-        .where((r) => r.status == ServiceRequestStatus.offerAccepted)
+
+    final query = _searchQuery.trim().toLowerCase();
+    bool matchesSearch(ServiceRequest r) {
+      if (query.isEmpty) return true;
+      return r.workType.toLowerCase().contains(query) ||
+          r.projectTitle.toLowerCase().contains(query) ||
+          r.ownerName.toLowerCase().contains(query) ||
+          r.locationLabel.toLowerCase().contains(query);
+    }
+
+    final proOffers = widget.requestsRepository
+        .offersByPro(activePro?.id)
+        .where(
+          (o) =>
+              query.isEmpty ||
+              o.workType.toLowerCase().contains(query) ||
+              o.ownerName.toLowerCase().contains(query) ||
+              o.code.toLowerCase().contains(query),
+        )
+        .toList();
+    final acceptedProjects = activeLeads
+        .where(
+          (r) =>
+              r.status == ServiceRequestStatus.offerAccepted &&
+              matchesSearch(r),
+        )
         .toList();
 
-    final filteredLeads = switch (_leadFilter) {
-      _ProLeadFilter.all => incomingRequests,
-      _ProLeadFilter.unreplied => incomingRequests
+    final baseFilteredLeads = switch (_leadFilter) {
+      _ProLeadFilter.all => activeLeads,
+      _ProLeadFilter.unreplied => activeLeads
           .where((r) => r.status == ServiceRequestStatus.awaitingProReply)
           .toList(),
-      _ProLeadFilter.direct => incomingRequests
+      _ProLeadFilter.direct => activeLeads
           .where((r) => r.visibility == ServiceRequestVisibility.direct)
           .toList(),
-      _ProLeadFilter.published => incomingRequests
+      _ProLeadFilter.published => activeLeads
           .where((r) => r.visibility == ServiceRequestVisibility.published)
           .toList(),
+      _ProLeadFilter.archived => archivedLeads,
     };
+    final filteredLeads = baseFilteredLeads.where(matchesSearch).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // 0. شريط البحث الموحّد في مساحة عمل المهني (`M06 Search`)
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: BunyanColors.proBorder),
+          ),
+          child: TextField(
+            key: const ValueKey<String>('pro_workspace_search_input'),
+            controller: _searchController,
+            onChanged: (val) => setState(() => _searchQuery = val),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'ابحث باسم العميل، نوع العمل، أو الموقع...',
+              hintStyle: const TextStyle(
+                fontSize: 12.4,
+                color: BunyanColors.inkHint,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 36,
+                minHeight: 36,
+              ),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 19,
+                color: BunyanColors.inkMuted,
+              ),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                  : null,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 8,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+
         // 1. بطاقة الإجراءات السريعة على طراز Houzz Pro (`M06` Create New — 4 أزرار squircle)
         HouzzSectionCard(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           title: 'إجراءات سريعة',
           trailing: InkWell(
             onTap: () => _openSetupScreen(context),
@@ -716,7 +968,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                 child: HouzzQuickActionSquircle(
                   actionKey: const ValueKey<String>('pro_tab_leads'),
                   icon: Icons.inbox_outlined,
-                  label: 'الفرص (${incomingRequests.length})',
+                  label: 'الفرص (${activeLeads.length})',
                   selected: _selectedTab == _BusinessWorkspaceTab.leads,
                   badgeCount: unrepliedCount,
                   onTap: () =>
@@ -751,7 +1003,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
 
         // 2. محتوى القسم النشط بانتقال أفقي ناعم (`SharedAxisTransition`)
         PageTransitionSwitcher(
@@ -769,15 +1021,30 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
           child: KeyedSubtree(
             key: ValueKey<_BusinessWorkspaceTab>(_selectedTab),
             child: switch (_selectedTab) {
-              _BusinessWorkspaceTab.leads => _buildLeadsSection(
-                  context: context,
-                  activePro: activePro,
-                  allLeads: incomingRequests,
-                  filteredLeads: filteredLeads,
-                  unrepliedCount: unrepliedCount,
-                  directCount: directCount,
-                  publishedCount: publishedCount,
-                  fallbackBusinessName: fallbackBusinessName,
+              _BusinessWorkspaceTab.leads => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildLeadsSection(
+                      context: context,
+                      activePro: activePro,
+                      hasAnyIncoming: incomingRequests.isNotEmpty,
+                      allLeads: activeLeads,
+                      archivedCount: archivedLeads.length,
+                      filteredLeads: filteredLeads,
+                      unrepliedCount: unrepliedCount,
+                      directCount: directCount,
+                      publishedCount: publishedCount,
+                      fallbackBusinessName: fallbackBusinessName,
+                    ),
+                    if (acceptedProjects.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _buildProjectsSection(
+                        context: context,
+                        acceptedProjects: acceptedProjects,
+                        activePro: activePro,
+                      ),
+                    ],
+                  ],
                 ),
               _BusinessWorkspaceTab.offers => proOffers.isEmpty
                   ? _WorkspaceEmptyStateCard(
@@ -821,14 +1088,16 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
   Widget _buildLeadsSection({
     required BuildContext context,
     required DirectoryProProfile? activePro,
+    required bool hasAnyIncoming,
     required List<ServiceRequest> allLeads,
+    required int archivedCount,
     required List<ServiceRequest> filteredLeads,
     required int unrepliedCount,
     required int directCount,
     required int publishedCount,
     required String fallbackBusinessName,
   }) {
-    if (allLeads.isEmpty) {
+    if (!hasAnyIncoming) {
       return HouzzSectionCard(
         child: Column(
           children: [
@@ -932,6 +1201,14 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                   selected: _leadFilter == _ProLeadFilter.published,
                   onTap: () =>
                       setState(() => _leadFilter = _ProLeadFilter.published),
+                ),
+                const SizedBox(width: 6),
+                _LeadFilterPill(
+                  pillKey: const ValueKey<String>('pro_leads_filter_archived'),
+                  label: 'الأرشيف ($archivedCount)',
+                  selected: _leadFilter == _ProLeadFilter.archived,
+                  onTap: () =>
+                      setState(() => _leadFilter = _ProLeadFilter.archived),
                 ),
               ],
             ),
@@ -1219,20 +1496,36 @@ class _IncomingLeadCard extends StatelessWidget {
     final proOffer = activeProId != null
         ? request.findOfferForPro(activeProId!)
         : null;
+    final stage = activeProId != null ? request.stageForPro(activeProId!) : null;
+    final threadMessages = activeProId != null
+        ? request.messagesForProThread(activeProId!)
+        : request.messages;
 
     final Color stripeColor;
     final String statusLabel;
     final Color statusDotColor;
 
-    if (isAccepted) {
+    if (stage == ProLeadStage.archived) {
+      stripeColor = BunyanColors.inkHint;
+      statusLabel = 'مؤرشفة';
+      statusDotColor = BunyanColors.inkHint;
+    } else if (isAccepted) {
       stripeColor = BunyanColors.proEmerald;
       statusLabel = 'مقبول';
       statusDotColor = BunyanColors.proEmerald;
+    } else if (proOffer?.status == PriceOfferStatus.draft) {
+      stripeColor = BunyanColors.inkHint;
+      statusLabel = 'مسودة عرض';
+      statusDotColor = BunyanColors.inkHint;
     } else if (proOffer != null) {
       stripeColor = BunyanColors.proAmber;
       statusLabel = 'عرض مرسل';
       statusDotColor = BunyanColors.proAmber;
-    } else if (!hasProReply) {
+    } else if (stage == ProLeadStage.siteVisitScheduled) {
+      stripeColor = BunyanColors.proAmber;
+      statusLabel = 'معاينة';
+      statusDotColor = BunyanColors.proAmber;
+    } else if (!hasProReply && stage != ProLeadStage.contacted) {
       stripeColor = BunyanColors.proTerracotta;
       statusLabel = 'جديد';
       statusDotColor = BunyanColors.proTerracotta;
@@ -1243,8 +1536,8 @@ class _IncomingLeadCard extends StatelessWidget {
       statusDotColor = BunyanColors.proBlue;
     }
 
-    final snippet = request.messages.isNotEmpty
-        ? request.messages.last.text
+    final snippet = threadMessages.isNotEmpty
+        ? threadMessages.last.text
         : request.description;
 
     return HouzzStripeTile(
@@ -1354,24 +1647,31 @@ class _ProOfferListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentScope = request?.scopeVersion ?? offer.scopeVersionAtSubmit;
     final isOutdated = offer.isOutdatedForScope(currentScope);
+    final isDraft = offer.status == PriceOfferStatus.draft;
     final isAccepted = offer.status == PriceOfferStatus.accepted;
     final isDeclined = offer.status == PriceOfferStatus.declined;
 
-    final (statusLabel, dotColor, stripeColor) = isAccepted
-        ? ('مقبول', BunyanColors.proEmerald, BunyanColors.proEmerald)
-        : isDeclined
-            ? ('مغلق', BunyanColors.inkHint, BunyanColors.inkHint)
-            : isOutdated
-                ? (
-                    'يحتاج تأكيد #$currentScope',
-                    BunyanColors.proAmber,
-                    BunyanColors.proAmber,
-                  )
-                : (
-                    'مُرسل #$currentScope',
-                    BunyanColors.proBlue,
-                    BunyanColors.proBlue,
-                  );
+    final (statusLabel, dotColor, stripeColor) = isDraft
+        ? ('مسودة', BunyanColors.inkHint, BunyanColors.inkHint)
+        : isAccepted
+            ? ('مقبول', BunyanColors.proEmerald, BunyanColors.proEmerald)
+            : isDeclined
+                ? ('مغلق', BunyanColors.inkHint, BunyanColors.inkHint)
+                : isOutdated
+                    ? (
+                        'يحتاج تأكيد #$currentScope',
+                        BunyanColors.proAmber,
+                        BunyanColors.proAmber,
+                      )
+                    : (
+                        offer.viewedByOwnerAt != null
+                            ? 'اطّلع المالك #$currentScope'
+                            : 'مُرسل #$currentScope',
+                        offer.viewedByOwnerAt != null
+                            ? BunyanColors.proEmerald
+                            : BunyanColors.proBlue,
+                        BunyanColors.proBlue,
+                      );
 
     return HouzzStripeTile(
       tileKey: ValueKey<String>('pro_offer_card_${offer.id}'),

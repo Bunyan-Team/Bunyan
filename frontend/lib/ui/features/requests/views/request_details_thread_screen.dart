@@ -23,6 +23,7 @@ class RequestDetailsThreadScreen extends StatefulWidget {
     required this.requestsRepository,
     required this.session,
     this.activeProProfile,
+    this.initialProThreadId,
     super.key,
   });
 
@@ -30,6 +31,7 @@ class RequestDetailsThreadScreen extends StatefulWidget {
   final ServiceRequestsRepository requestsRepository;
   final AuthSessionController session;
   final DirectoryProProfile? activeProProfile;
+  final String? initialProThreadId;
 
   @override
   State<RequestDetailsThreadScreen> createState() =>
@@ -52,6 +54,7 @@ class _RequestDetailsThreadScreenState
   bool _detailsExpanded = false;
   bool _showQuickRepliesAfterFirstReply = false;
   String? _pendingAttachmentName;
+  String? _selectedOwnerProThreadId;
 
   bool get _actingAsPro {
     final req = widget.requestsRepository.findById(widget.requestId);
@@ -60,15 +63,42 @@ class _RequestDetailsThreadScreenState
     return req.ownerEmail != email && widget.activeProProfile != null;
   }
 
+  ({String? proId, String? proName}) _resolveActiveThread(ServiceRequest? req) {
+    if (req == null) return (proId: null, proName: null);
+    if (_actingAsPro) {
+      return (
+        proId: widget.activeProProfile?.id,
+        proName: widget.activeProProfile?.name,
+      );
+    }
+    final threads = req.activeProThreads();
+    if (threads.isEmpty) {
+      return (proId: req.targetProId, proName: req.targetProName);
+    }
+    final selected = _selectedOwnerProThreadId;
+    if (selected != null) {
+      for (final t in threads) {
+        if (t.proId == selected) {
+          return (proId: t.proId, proName: t.proName);
+        }
+      }
+    }
+    return (proId: threads.first.proId, proName: threads.first.proName);
+  }
+
   @override
   void initState() {
     super.initState();
+    _selectedOwnerProThreadId = widget.initialProThreadId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+      final req = widget.requestsRepository.findById(widget.requestId);
+      final activeThread = _resolveActiveThread(req);
       widget.requestsRepository.markThreadRead(
         requestId: widget.requestId,
         asPro: _actingAsPro,
+        proParticipantId: activeThread.proId,
       );
     });
   }
@@ -99,6 +129,8 @@ class _RequestDetailsThreadScreenState
     if (text.isEmpty && attachment == null) return;
 
     final asPro = _actingAsPro;
+    final req = widget.requestsRepository.findById(widget.requestId);
+    final activeThread = _resolveActiveThread(req);
     final senderEmail = widget.session.userEmail ?? 'user@bunyan.ye';
     final senderName = asPro
         ? widget.activeProProfile!.name
@@ -111,6 +143,8 @@ class _RequestDetailsThreadScreenState
       isFromPro: asPro,
       text: text,
       attachmentName: attachment,
+      proParticipantId: activeThread.proId,
+      proParticipantName: activeThread.proName,
     );
 
     _messageController.clear();
@@ -202,6 +236,7 @@ class _RequestDetailsThreadScreenState
     );
     if (savedOffer != null && mounted) {
       _scrollToBottom();
+      final isDraft = savedOffer.status == PriceOfferStatus.draft;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -209,7 +244,9 @@ class _RequestDetailsThreadScreenState
             behavior: SnackBarBehavior.floating,
             backgroundColor: BunyanColors.proCharcoal,
             content: Text(
-              'تم إرسال عرض السعر (${savedOffer.code}) بقيمة ${savedOffer.formattedTotal}.',
+              isDraft
+                  ? 'تم حفظ مسودة العرض (${savedOffer.code}) الخاصة بك.'
+                  : 'تم إرسال عرض السعر (${savedOffer.code}) بقيمة ${savedOffer.formattedTotal}.',
               style: const TextStyle(color: Colors.white, fontSize: 12.8),
             ),
           ),
@@ -249,6 +286,95 @@ class _RequestDetailsThreadScreenState
     );
   }
 
+  Future<void> _openThreadFilesSheet(
+    ServiceRequest req,
+    String? activeProId,
+  ) async {
+    FocusScope.of(context).unfocus();
+    final files = req.allFilesForProThread(activeProId);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 22),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'ملفات ومخططات المحادثة',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: BunyanColors.proCharcoal,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (files.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      'لا توجد ملفات مرفقة في هذه المحادثة بعد.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.6,
+                        color: BunyanColors.inkMuted,
+                      ),
+                    ),
+                  )
+                else
+                  for (final fileName in files)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: HouzzStripeTile(
+                        stripeColor: BunyanColors.proBlue,
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.insert_drive_file_outlined,
+                              size: 17,
+                              color: BunyanColors.proBlue,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                fileName,
+                                style: const TextStyle(
+                                  fontSize: 12.8,
+                                  fontWeight: FontWeight.w600,
+                                  color: BunyanColors.proCharcoal,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String _formatTime(DateTime dt) {
     final h = dt.hour.toString().padLeft(2, '0');
     final m = dt.minute.toString().padLeft(2, '0');
@@ -272,10 +398,15 @@ class _RequestDetailsThreadScreenState
         final asPro = _actingAsPro;
         final isDirect = req.visibility == ServiceRequestVisibility.direct;
         final isReplied = req.status != ServiceRequestStatus.awaitingProReply;
+        final activeThread = _resolveActiveThread(req);
+        final proThreads = req.activeProThreads();
+        final visibleMessages = req.messagesForProThread(activeThread.proId);
+        final visibleOwnerOffers = req.visibleOffersForOwner;
         final proOffer =
             asPro ? req.findOfferForPro(widget.activeProProfile?.id) : null;
-        final hasProReplied =
-            req.messages.any((m) => m.isFromPro && !m.isSystemScopeNotice);
+        final hasProReplied = visibleMessages.any(
+          (m) => m.isFromPro && !m.isSystemScopeNotice,
+        );
         final showQuickReplies =
             asPro && (!hasProReplied || _showQuickRepliesAfterFirstReply);
         final isOutdatedOffer =
@@ -326,6 +457,17 @@ class _RequestDetailsThreadScreenState
               ],
             ),
             actions: [
+              IconButton(
+                key: const ValueKey<String>('thread_files_drawer_btn'),
+                tooltip: 'ملفات المحادثة',
+                onPressed: () =>
+                    _openThreadFilesSheet(req, activeThread.proId),
+                icon: const Icon(
+                  Icons.folder_open_outlined,
+                  size: 20,
+                  color: BunyanColors.proCharcoal,
+                ),
+              ),
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 10),
                 child: Center(
@@ -572,9 +714,12 @@ class _RequestDetailsThreadScreenState
                                     label: Text(
                                       proOffer == null
                                           ? 'قدّم عرض سعر'
-                                          : (isOutdatedOffer
-                                              ? 'تأكيد العرض للنطاق #${req.scopeVersion}'
-                                              : 'تعديل أو تأكيد عرض السعر'),
+                                          : (proOffer.status ==
+                                                  PriceOfferStatus.draft
+                                              ? 'متابعة مسودة العرض'
+                                              : (isOutdatedOffer
+                                                  ? 'تأكيد العرض للنطاق #${req.scopeVersion}'
+                                                  : 'تعديل أو تأكيد عرض السعر')),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -622,7 +767,7 @@ class _RequestDetailsThreadScreenState
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          if (req.offers.isNotEmpty)
+                          if (visibleOwnerOffers.isNotEmpty)
                             FilledButton.icon(
                               key: const ValueKey<String>(
                                 'open_offers_comparison_header_btn',
@@ -641,7 +786,7 @@ class _RequestDetailsThreadScreenState
                                 size: 17,
                               ),
                               label: Text(
-                                'مقارنة العروض (${req.offers.length})',
+                                'مقارنة العروض (${visibleOwnerOffers.length})',
                                 style: const TextStyle(
                                   fontSize: 12.4,
                                   fontWeight: FontWeight.w700,
@@ -713,6 +858,76 @@ class _RequestDetailsThreadScreenState
                 ),
               ),
 
+              // 1.5 شريط تبديل المحادثات الخاصة للمالك (1-to-1) عند وجود أكثر من مهني
+              if (!asPro && proThreads.length > 1)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  decoration: const BoxDecoration(
+                    color: BunyanColors.proTileBg,
+                    border: Border(
+                      bottom: BorderSide(color: BunyanColors.proBorder),
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final t in proThreads) ...[
+                          ChoiceChip(
+                            key: ValueKey<String>(
+                              'owner_thread_switch_${t.proId}',
+                            ),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(t.proName),
+                                if (req
+                                    .messagesForProThread(t.proId)
+                                    .any(
+                                      (m) => m.isFromPro && !m.isReadByOwner,
+                                    )) ...[
+                                  const SizedBox(width: 5),
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: const BoxDecoration(
+                                      color: BunyanColors.proTerracotta,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            selected: activeThread.proId == t.proId,
+                            showCheckmark: false,
+                            selectedColor: BunyanColors.proCharcoal,
+                            backgroundColor: Colors.white,
+                            labelStyle: TextStyle(
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w700,
+                              color: activeThread.proId == t.proId
+                                  ? Colors.white
+                                  : BunyanColors.proCharcoal,
+                            ),
+                            onSelected: (_) {
+                              setState(() {
+                                _selectedOwnerProThreadId = t.proId;
+                              });
+                              widget.requestsRepository.markThreadRead(
+                                requestId: req.id,
+                                asPro: false,
+                                proParticipantId: t.proId,
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
               // 2. سجل المحادثة المرتبط بهذا الطلب + بطاقات تحديث النطاق + بطاقات عروض الأسعار
               Expanded(
                 child: Align(
@@ -722,9 +937,9 @@ class _RequestDetailsThreadScreenState
                     child: ListView.builder(
                       controller: _scrollController,
                       padding: const EdgeInsets.all(16),
-                      itemCount: req.messages.length,
+                      itemCount: visibleMessages.length,
                       itemBuilder: (context, idx) {
-                        final msg = req.messages[idx];
+                        final msg = visibleMessages[idx];
                         if (msg.isSystemScopeNotice) {
                           return BunyanEntranceItem(
                             index: idx,
@@ -739,6 +954,10 @@ class _RequestDetailsThreadScreenState
                             ? req.findOfferById(msg.offerId!)
                             : null;
                         if (linkedOffer != null) {
+                          if (!asPro &&
+                              linkedOffer.status == PriceOfferStatus.draft) {
+                            return const SizedBox.shrink();
+                          }
                           return BunyanEntranceItem(
                             index: idx,
                             child: _ThreadOfferCard(
@@ -755,6 +974,8 @@ class _RequestDetailsThreadScreenState
                         }
 
                         final isMine = asPro ? msg.isFromPro : !msg.isFromPro;
+                        final isReadByOther = isMine &&
+                            (asPro ? msg.isReadByOwner : msg.isReadByPro);
                         return BunyanEntranceItem(
                           index: idx,
                           child: Align(
@@ -827,16 +1048,33 @@ class _RequestDetailsThreadScreenState
                                     ),
                                   ],
                                   const SizedBox(height: 4),
-                                  Text(
-                                    _formatTime(msg.createdAt),
-                                    style: TextStyle(
-                                      fontSize: 10.6,
-                                      color: isMine
-                                          ? BunyanColors.primary100
-                                          : BunyanColors.inkHint,
-                                      fontFeatures:
-                                          BunyanTypography.tabularNums,
-                                    ),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _formatTime(msg.createdAt),
+                                        style: TextStyle(
+                                          fontSize: 10.6,
+                                          color: isMine
+                                              ? BunyanColors.primary100
+                                              : BunyanColors.inkHint,
+                                          fontFeatures:
+                                              BunyanTypography.tabularNums,
+                                        ),
+                                      ),
+                                      if (isMine) ...[
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          isReadByOther
+                                              ? Icons.done_all_rounded
+                                              : Icons.done_rounded,
+                                          size: 13.5,
+                                          color: isReadByOther
+                                              ? const Color(0xFF93C5FD)
+                                              : BunyanColors.primary100,
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ],
                               ),
