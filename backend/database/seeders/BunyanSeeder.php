@@ -2,79 +2,58 @@
 
 namespace Database\Seeders;
 
+use App\Models\Location;
+use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 
+/**
+ * المحافظات والمديريات المطابقة لـ Flutter داخل جدول locations في كل البيئات.
+ * حساب مدير تجريبي لبيئتي التطوير المحلي والاختبار.
+ */
 class BunyanSeeder extends Seeder
 {
+    /**
+     * المدينة (المحافظة) => قائمة المناطق (المديريات) بنفس ترتيب وتسميات Flutter.
+     *
+     * @var array<string, list<string>>
+     */
+    private const YEMEN_LOCATIONS = [
+        'أمانة العاصمة' => [
+            'السبعين', 'معين', 'الوحدة', 'الصافية', 'الثورة',
+            'التحرير', 'آزال', 'شعوب', 'صنعاء القديمة', 'بني الحارث',
+        ],
+        'محافظة صنعاء' => ['سنحان وبني بهلول', 'همدان', 'بني مطر', 'أرحب'],
+        'عدن' => ['خور مكسر', 'المنصورة', 'الشيخ عثمان', 'صيرة (كريتر)'],
+        'تعز' => ['القاهرة', 'المظفر', 'صالة'],
+        'إب' => ['الظهار', 'المشنة', 'جبلة'],
+        'حضرموت' => ['مدينة المكلا', 'سيئون', 'تريم'],
+    ];
+
     public function run(): void
     {
-        $now = now();
-
-        // 1. Canonical Yemen Locations matching Flutter yemen_locations_repository.dart
-        $locations = [
-            // أمانة العاصمة (amanat_alasimah) - 10 directorates
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'السبعين', 'area_code' => 'sabain'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'معين', 'area_code' => 'maeen'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'الوحدة', 'area_code' => 'wahdah'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'الصافية', 'area_code' => 'safiyah'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'الثورة', 'area_code' => 'thawrah'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'التحرير', 'area_code' => 'tahrir'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'آزال', 'area_code' => 'azal'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'شعوب', 'area_code' => 'shuub'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'صنعاء القديمة', 'area_code' => 'old_sanaa'],
-            ['city' => 'أمانة العاصمة', 'city_code' => 'amanat_alasimah', 'area' => 'بني الحارث', 'area_code' => 'bani_alharith'],
-            // محافظة صنعاء (sanaa_gov)
-            ['city' => 'محافظة صنعاء', 'city_code' => 'sanaa_gov', 'area' => 'سنحان وبني بهلول', 'area_code' => 'sanhan'],
-            ['city' => 'محافظة صنعاء', 'city_code' => 'sanaa_gov', 'area' => 'همدان', 'area_code' => 'hamdan'],
-            ['city' => 'محافظة صنعاء', 'city_code' => 'sanaa_gov', 'area' => 'بني مطر', 'area_code' => 'bani_matar'],
-            ['city' => 'محافظة صنعاء', 'city_code' => 'sanaa_gov', 'area' => 'أرحب', 'area_code' => 'arhab'],
-            // عدن (aden)
-            ['city' => 'عدن', 'city_code' => 'aden', 'area' => 'خور مكسر', 'area_code' => 'khormaksar'],
-            ['city' => 'عدن', 'city_code' => 'aden', 'area' => 'المنصورة', 'area_code' => 'mansoora'],
-            ['city' => 'عدن', 'city_code' => 'aden', 'area' => 'الشيخ عثمان', 'area_code' => 'sheikh_othman'],
-            ['city' => 'عدن', 'city_code' => 'aden', 'area' => 'صيرة (كريتر)', 'area_code' => 'crater'],
-            // تعز (taiz)
-            ['city' => 'تعز', 'city_code' => 'taiz', 'area' => 'القاهرة', 'area_code' => 'qahirah'],
-            ['city' => 'تعز', 'city_code' => 'taiz', 'area' => 'المظفر', 'area_code' => 'mudhaffar'],
-            ['city' => 'تعز', 'city_code' => 'taiz', 'area' => 'صالة', 'area_code' => 'salah'],
-            // إب (ibb)
-            ['city' => 'إب', 'city_code' => 'ibb', 'area' => 'الظهار', 'area_code' => 'dhihar'],
-            ['city' => 'إب', 'city_code' => 'ibb', 'area' => 'المشنة', 'area_code' => 'mashannah'],
-            ['city' => 'إب', 'city_code' => 'ibb', 'area' => 'جبلة', 'area_code' => 'jiblah'],
-            // حضرموت (hadhramaut)
-            ['city' => 'حضرموت', 'city_code' => 'hadhramaut', 'area' => 'المكلا', 'area_code' => 'mukalla'],
-            ['city' => 'حضرموت', 'city_code' => 'hadhramaut', 'area' => 'سيئون', 'area_code' => 'seiyun'],
-            ['city' => 'حضرموت', 'city_code' => 'hadhramaut', 'area' => 'تريم', 'area_code' => 'tarim'],
-        ];
-
-        foreach ($locations as $loc) {
-            DB::table('locations')->updateOrInsert(
-                ['city_code' => $loc['city_code'], 'area_code' => $loc['area_code']],
-                [
+        foreach (self::YEMEN_LOCATIONS as $city => $areas) {
+            foreach ($areas as $area) {
+                Location::firstOrCreate([
                     'country' => 'اليمن',
-                    'city' => $loc['city'],
-                    'area' => $loc['area'],
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]
-            );
+                    'city' => $city,
+                    'area' => $area,
+                ]);
+            }
         }
 
-        // 2. Default Admin Account (Eng. Mohammed Ismail)
-        DB::table('users')->updateOrInsert(
-            ['email' => 'eng.m.alsayed.it@gmail.com'],
+        if (!app()->environment(['local', 'testing'])) {
+            return;
+        }
+
+        User::firstOrCreate(
+            ['email' => 'admin@bunyan.ye'],
             [
-                'name' => 'محمد إسماعيل',
+                'full_name' => 'مدير النظام الرئيسي',
+                'password_hash' => 'Admin@12345',
                 'phone' => '+967770000001',
-                'password' => Hash::make('BunyanAdmin@2026'),
-                'role' => 'admin',
+                'system_role' => 'admin',
                 'account_status' => 'active',
-                'terms_accepted' => true,
-                'email_verified_at' => $now,
-                'created_at' => $now,
-                'updated_at' => $now,
+                'email_verified_at' => now(),
             ]
         );
     }

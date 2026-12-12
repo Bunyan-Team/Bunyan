@@ -3,39 +3,43 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Location;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 
 class LookupController extends Controller
 {
+    /**
+     * المواقع مجمّعة حسب المدينة (المحافظة) من جدول locations (المفتاح location_id).
+     */
     public function locations(): JsonResponse
     {
-        $rows = DB::table('locations')->orderBy('id')->get();
-        $grouped = [];
-
-        foreach ($rows as $row) {
-            if (!isset($grouped[$row->city_code])) {
-                $grouped[$row->city_code] = [
-                    'id' => $row->city_code,
-                    'name' => $row->city,
-                    'directorates' => [],
-                ];
-            }
-            $grouped[$row->city_code]['directorates'][] = [
-                'id' => $row->area_code,
-                'location_id' => $row->id,
-                'name' => $row->area,
-            ];
-        }
+        $grouped = Location::query()
+            ->orderBy('location_id')
+            ->get()
+            ->groupBy('city')
+            ->map(fn ($areas, $city) => [
+                'country' => $areas->first()->country,
+                'city' => $city,
+                'areas' => $areas->map(fn (Location $location) => [
+                    'location_id' => $location->location_id,
+                    'area' => $location->area,
+                ])->values(),
+            ])
+            ->values();
 
         return response()->json([
-            'data' => array_values($grouped),
+            'success' => true,
+            'message' => 'تم جلب المواقع بنجاح.',
+            'data' => $grouped,
+            'meta' => null,
         ]);
     }
 
     public function categories(): JsonResponse
     {
         return response()->json([
+            'success' => true,
+            'message' => 'تم جلب الفئات بنجاح.',
             'data' => [
                 [
                     'id' => 'engineering',
@@ -78,6 +82,7 @@ class LookupController extends Controller
                     ],
                 ],
             ],
+            'meta' => null,
         ]);
     }
 }

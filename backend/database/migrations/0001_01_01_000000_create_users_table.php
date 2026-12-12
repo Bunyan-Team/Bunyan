@@ -8,23 +8,8 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Table 1/18: Users (ERD: User_ID, Name, Phone [UQ], Password_Hash, Role, Account_Status, Terms_Accepted, Created_At, Updated_At + email/google_id for Flutter Auth)
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->string('phone', 30)->nullable()->unique();
-            $table->string('google_id')->nullable()->unique();
-            $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
-            $table->string('role', 20)->default('user')->index(); // user | owner | provider | admin
-            $table->string('account_status', 20)->default('active')->index(); // active | suspended
-            $table->text('suspended_reason')->nullable();
-            $table->timestamp('suspended_at')->nullable();
-            $table->boolean('terms_accepted')->default(false);
-            $table->rememberToken();
-            $table->timestamps();
-        });
+        // جدول users يُنشأ في هجرة الحوكمة 2026_12_02_000001_create_bunyan_core_governance_tables
+        // (مفتاح user_id + password_hash + القيود والـ Triggers)، لذا يبقى هنا جدولا Laravel الإطاريان فقط.
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {
             $table->string('email')->primary();
@@ -44,8 +29,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('sessions');
         Schema::dropIfExists('password_reset_tokens');
-        Schema::dropIfExists('users');
+        Schema::dropIfExists('sessions');
     }
 };

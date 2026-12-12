@@ -16,21 +16,24 @@ Route::prefix('v1')->group(function () {
         }
 
         return response()->json([
-            'status' => $dbConnected ? 'ok' : 'degraded',
-            'app' => 'Bunyan API',
-            'database' => config('database.default'),
-            'db_connected' => $dbConnected,
-        ]);
+            'success' => $dbConnected,
+            'message' => $dbConnected ? 'Bunyan API is running.' : 'Database connection failed.',
+            'data' => [
+                'app' => 'Bunyan API',
+                'database' => config('database.default'),
+                'db_connected' => $dbConnected,
+            ],
+            'meta' => null,
+        ], $dbConnected ? 200 : 503);
     });
 
-    // Public Lookups (Sprint 1)
+    // Public Lookups (Phase 1)
     Route::get('/lookups/locations', [LookupController::class, 'locations']);
     Route::get('/lookups/categories', [LookupController::class, 'categories']);
 
-    // Authentication (Sprint 1)
     Route::prefix('auth')->group(function () {
-        Route::post('/register', [AuthController::class, 'register']);
-        Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:6,1,bunyan-register');
+        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1,bunyan-login');
 
         Route::middleware('auth:sanctum')->group(function () {
             Route::get('/me', [AuthController::class, 'me']);

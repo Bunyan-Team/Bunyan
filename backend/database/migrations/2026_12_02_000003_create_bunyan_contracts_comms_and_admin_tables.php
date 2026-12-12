@@ -2,16 +2,17 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        // Table 11/18: Contracts (ERD: Contract_ID, Offer_ID [UQ] R16, Status, Start_Date, End_Date, Owner_Approved, Provider_Approved, Owner_Signature, Provider_Signature, Owner_Signed_At, Provider_Signed_At, Contract_File, Created_At)
+        // Table 10/16: Contracts
         Schema::create('contracts', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('offer_id')->unique()->constrained('service_offers')->restrictOnDelete();
+            $table->id('contract_id');
+            $table->foreignId('offer_id')->unique()->constrained('service_offers', 'offer_id')->restrictOnDelete();
             $table->string('contract_number', 50)->nullable()->unique();
             $table->string('status', 40)->default('pending_both_signatures')->index();
             $table->date('start_date')->nullable();
@@ -20,98 +21,114 @@ return new class extends Migration
             $table->boolean('provider_approved')->default(false);
             $table->string('owner_signature', 255)->nullable();
             $table->string('provider_signature', 255)->nullable();
-            $table->timestamp('owner_signed_at')->nullable();
-            $table->timestamp('provider_signed_at')->nullable();
-            $table->string('contract_file', 255)->nullable(); // merged signed PDF in private disk
+            $table->timestampTz('owner_signed_at')->nullable();
+            $table->timestampTz('provider_signed_at')->nullable();
+            $table->string('contract_file', 255)->nullable();
             $table->string('document_sha256', 64)->nullable();
-            $table->timestamps();
+            $table->timestampsTz();
         });
 
-        // Table 12/18: Project_Stages (ERD: Stage_ID, Contract_ID R17, Name, Status, Progress, Sequence_No, Correction_Notes, Accepted_At)
+        // Table 11/16: Project_Stages
         Schema::create('project_stages', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('contract_id')->constrained('contracts')->restrictOnDelete();
+            $table->id('stage_id');
+            $table->foreignId('contract_id')->constrained('contracts', 'contract_id')->restrictOnDelete();
             $table->string('name', 180);
-            $table->string('status', 30)->default('pending')->index(); // pending | in_progress | awaiting_handover | correction_requested | accepted
-            $table->unsignedTinyInteger('progress')->default(0); // 0..100
+            $table->string('status', 30)->default('pending')->index();
+            $table->unsignedTinyInteger('progress')->default(0);
             $table->unsignedInteger('sequence_no')->default(1);
             $table->text('correction_notes')->nullable();
-            $table->timestamp('accepted_at')->nullable();
-            $table->timestamps();
+            $table->timestampTz('accepted_at')->nullable();
+            $table->timestampsTz();
+
+            $table->unique(['contract_id', 'sequence_no'], 'uq_stages_contract_sequence');
         });
 
-        // Table 13/18: Stage_Updates (ERD: Update_ID, Stage_ID R18, Provider_ID R19, Progress, Report, File_URL, Created_At)
+        // Table 12/16: Stage_Updates
         Schema::create('stage_updates', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('stage_id')->constrained('project_stages')->cascadeOnDelete();
-            $table->foreignId('provider_id')->constrained('service_providers')->restrictOnDelete();
+            $table->id('update_id');
+            $table->foreignId('stage_id')->constrained('project_stages', 'stage_id')->cascadeOnDelete();
+            $table->foreignId('provider_id')->constrained('service_providers', 'provider_id')->restrictOnDelete();
             $table->unsignedTinyInteger('progress')->default(0);
             $table->text('report')->nullable();
             $table->string('file_url', 255)->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->timestampTz('created_at')->useCurrent();
         });
 
-        // Table 14/18: Conversations (ERD: Conversation_ID, Owner_ID R20, Provider_ID R21, Context_Type, Project_ID? R22, Request_ID? R23, Contract_ID? R24, Created_At)
+        // Table 13/16: Conversations (1-to-1 per request & provider)
         Schema::create('conversations', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('owner_id')->constrained('owners')->restrictOnDelete();
-            $table->foreignId('provider_id')->constrained('service_providers')->restrictOnDelete();
-            $table->string('context_type', 30)->default('request'); // general | project | request | contract
-            $table->foreignId('project_id')->nullable()->constrained('construction_projects')->nullOnDelete();
-            $table->foreignId('request_id')->nullable()->constrained('service_requests')->nullOnDelete();
-            $table->foreignId('contract_id')->nullable()->constrained('contracts')->nullOnDelete();
-            $table->timestamp('created_at')->useCurrent();
+            $table->id('conversation_id');
+            $table->foreignId('owner_id')->constrained('owners', 'owner_id')->restrictOnDelete();
+            $table->foreignId('provider_id')->constrained('service_providers', 'provider_id')->restrictOnDelete();
+            $table->string('context_type', 30)->default('request');
+            $table->foreignId('project_id')->nullable()->constrained('construction_projects', 'project_id')->nullOnDelete();
+            $table->foreignId('request_id')->nullable()->constrained('service_requests', 'request_id')->nullOnDelete();
+            $table->foreignId('contract_id')->nullable()->constrained('contracts', 'contract_id')->nullOnDelete();
+            $table->timestampTz('created_at')->useCurrent();
 
             $table->index(['owner_id', 'provider_id'], 'idx_conversations_participants');
+            $table->unique(['request_id', 'provider_id'], 'uq_conversations_request_provider');
         });
 
-        // Table 15/18: Messages (ERD: Message_ID, Conversation_ID R25, Sender_User_ID R26, Content, Sent_At)
+        // Table 14/16: Messages
         Schema::create('messages', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('conversation_id')->constrained('conversations')->cascadeOnDelete();
-            $table->foreignId('sender_user_id')->constrained('users')->restrictOnDelete();
+            $table->id('message_id');
+            $table->foreignId('conversation_id')->constrained('conversations', 'conversation_id')->cascadeOnDelete();
+            $table->foreignId('sender_user_id')->constrained('users', 'user_id')->restrictOnDelete();
             $table->text('content');
-            $table->timestamp('sent_at')->useCurrent();
+            $table->timestampTz('sent_at')->useCurrent();
         });
 
-        // Table 16/18: Message_Attachments (ERD: Attachment_ID, Message_ID R27, File_Name, File_URL, Uploaded_At)
+        // Table 15/16: Message_Attachments
         Schema::create('message_attachments', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('message_id')->constrained('messages')->cascadeOnDelete();
+            $table->id('attachment_id');
+            $table->foreignId('message_id')->constrained('messages', 'message_id')->cascadeOnDelete();
             $table->string('file_name', 200);
             $table->string('file_url', 255);
-            $table->timestamp('uploaded_at')->useCurrent();
+            $table->timestampTz('uploaded_at')->useCurrent();
         });
 
-        // Table 17/18: Reviews (ERD: Review_ID, Contract_ID [UQ] R28, Owner_ID R29, Provider_ID R30, Rating, Comment, Created_At)
+        // Table 16/16: Reviews (one per contract)
         Schema::create('reviews', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('contract_id')->unique()->constrained('contracts')->restrictOnDelete();
-            $table->foreignId('owner_id')->constrained('owners')->restrictOnDelete();
-            $table->foreignId('provider_id')->constrained('service_providers')->restrictOnDelete();
-            $table->unsignedTinyInteger('rating'); // 1..5
+            $table->id('review_id');
+            $table->foreignId('contract_id')->unique()->constrained('contracts', 'contract_id')->restrictOnDelete();
+            $table->foreignId('owner_id')->constrained('owners', 'owner_id')->restrictOnDelete();
+            $table->foreignId('provider_id')->constrained('service_providers', 'provider_id')->restrictOnDelete();
+            $table->unsignedTinyInteger('rating');
             $table->text('comment')->nullable();
             $table->text('pro_reply')->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->timestampTz('created_at')->useCurrent();
         });
 
-        // Table 18/18: Administrative_Records (ERD: Record_ID, Admin_User_ID R31, Record_Type, Related_Entity_Type, Related_Entity_ID, Notes, Created_At)
-        Schema::create('administrative_records', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('admin_user_id')->constrained('users')->restrictOnDelete();
-            $table->string('record_type', 60)->index(); // verification_approve | verification_return | user_suspend | dispute_resolve
-            $table->string('related_entity_type', 60);
-            $table->unsignedBigInteger('related_entity_id');
-            $table->text('notes')->nullable();
-            $table->timestamp('created_at')->useCurrent();
+        // Note: administrative_records is created in 2026_12_02_000001_create_bunyan_core_governance_tables.
 
-            $table->index(['related_entity_type', 'related_entity_id'], 'idx_admin_records_entity');
-        });
+        // Domain CHECK constraints (values aligned with BACKEND_LARAVEL_ROADMAP.md)
+        DB::unprepared(<<<'SQL'
+ALTER TABLE public.contracts
+    ADD CONSTRAINT chk_contracts_status CHECK (status IN (
+        'pending_both_signatures', 'awaiting_counterparty_signature', 'active',
+        'completed', 'mutually_terminated', 'disputed'
+    )),
+    ADD CONSTRAINT chk_contracts_dates CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date);
+
+ALTER TABLE public.project_stages
+    ADD CONSTRAINT chk_stages_progress CHECK (progress BETWEEN 0 AND 100),
+    ADD CONSTRAINT chk_stages_status CHECK (status IN (
+        'pending', 'in_progress', 'awaiting_handover', 'correction_requested', 'accepted'
+    ));
+
+ALTER TABLE public.stage_updates
+    ADD CONSTRAINT chk_stage_updates_progress CHECK (progress BETWEEN 0 AND 100);
+
+ALTER TABLE public.conversations
+    ADD CONSTRAINT chk_conversations_context CHECK (context_type IN ('request', 'project', 'contract'));
+
+ALTER TABLE public.reviews
+    ADD CONSTRAINT chk_reviews_rating CHECK (rating BETWEEN 1 AND 5);
+SQL);
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('administrative_records');
         Schema::dropIfExists('reviews');
         Schema::dropIfExists('message_attachments');
         Schema::dropIfExists('messages');
