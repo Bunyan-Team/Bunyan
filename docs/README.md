@@ -5,7 +5,7 @@
 | الوثيقة | الغرض | المسؤول المعني |
 | :--- | :--- | :--- |
 | **[`UI_UX_ANALYSIS_AND_AUDIT.md`](./UI_UX_ANALYSIS_AND_AUDIT.md)** | فحص الواجهات المنفّذة (`01–07`) + الدراسة التفصيلية الكاملة للمحطات `3 و4 و5` (`08–14`) + **الشاشة `15` (لوحة مدير النظام بـ `Flutter Web`)**. | `@Ali778673009` (`frontend` — Issue `#3`) |
-| **[`DATABASE_SCHEMA_PLAN.md`](./DATABASE_SCHEMA_PLAN.md)** | المخطط الكامل لقاعدة البيانات (`22` جدولاً على `PostgreSQL`)، القيود، الفهارس، والبيانات التأسيسية (`IDs` الثابتة). | `@ahmedobeed339-cmyk` (`database` — Issue `#4`) |
+| **[`DATABASE_SCHEMA_PLAN.md`](./DATABASE_SCHEMA_PLAN.md)** | المخطط الكامل لقاعدة البيانات (`28` جدولاً معتمداً على `PostgreSQL`)، القيود، الفهارس، والبيانات التأسيسية (`IDs` الثابتة). | `@ahmedobeed339-cmyk` (`database` — Issue `#4`) |
 | **[`BACKEND_LARAVEL_ROADMAP.md`](./BACKEND_LARAVEL_ROADMAP.md)** | خارطة بناء `Laravel RESTful JSON APIs` (بما فيها `/api/v1/admin/*`) + محرك التوصية + صلاحيات `403` دون بناء واجهات `Blade/Filament`. | `@engmalsayedit-rgb` (`backend` — Issue `#1`) |
 | **[`bunyan_design_catalog.html`](./bunyan_design_catalog.html)** | الكتالوج البصري التفاعلي للألوان (`#16324F`, `#C4623A`, `#F7F5F2`) والخط الرسمي (`IBM Plex Sans Arabic`). | الفريق بالكامل |
 
