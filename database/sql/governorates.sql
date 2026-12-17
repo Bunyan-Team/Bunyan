@@ -1,4 +1,3 @@
-
 CREATE TABLE public.governorates (
     id         VARCHAR(50) PRIMARY KEY,
     name_ar    VARCHAR(100) NOT NULL,
