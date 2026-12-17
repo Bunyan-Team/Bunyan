@@ -1,12 +1,18 @@
-# الدليل الهندسي الكامل لقاعدة بيانات «بُنيان» (`PostgreSQL`) — المهمة `#4`
+# الخطة الهندسية الرسمية لقاعدة بيانات «بُنيان» — 28 جدولًا (`PostgreSQL 18` / `Laravel 13`) — المهمة `#4`
 
-هذا المرجع مخصّص لمهندس قاعدة البيانات (**`@ahmedobeed339-cmyk`** — **Issue `#4`**) على الفرع **`database`**.
-تم توحيد جميع المعرّفات النصية والكيانات والحالات بحيث تتطابق بنسبة **100%** مع شاشات `Flutter` المنفّذة والمخططة (`01–14`) ومتطلبات `Laravel` ولوحة الإدارة.
+> [!IMPORTANT]
+> **قرار الفريق المعتمد في 2026-12-16:** نطاق بُنيان الرسمي **28 جدولًا**؛ هذه الخطة هي مرجع تصميم قاعدة البيانات في `main` ويجب أن تتطابق مع [وثيقة التوحيد المعماري](./UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md). المسميات والقواعد في هذه النسخة تُلغي التعارضات القديمة في فرعي `backend` و`database`.
+>
+> **حالة التنفيذ:** هذه خطة **مطلوبة التنفيذ** وليست إقرارًا بأن الجداول أو الـAPI قد تم تعديلها أو اختبارها. **Laravel Migrations** المصدر التنفيذي الوحيد للمخطط؛ ملفات `database/sql` نسخ SQL مرجعية مطابقة، لا تُشغَّل لإنشاء الجداول نفسها بالتوازي.
+
+**المسؤول عن مراجعة SQL والتطابق:** `@ahmedobeed339-cmyk` (Issue `#4`، فرع `database`). **المسؤول عن Migrations وLaravel API:** `@engmalsayedit-rgb` (Issue `#1`، فرع `backend`). **مسؤول Flutter:** `@Ali778673009` (Issue `#3`، فرع `frontend`).
+
+**قاعدة الحسم:** عند تعارض ملف قديم مع هذه الخطة، تُقدَّم هذه الخطة ووثيقة التوحيد. أي تعديل لاحق في عدد الجداول أو أسماء الحقول الجوهرية يتطلب مراجعة الفريق وتحديث المرجعين معًا.
 
 ---
 
 ## المبادئ والقواعد الهندسية الإلزامية (`PostgreSQL`)
-1. **منع الحذف العشوائي للسجلات التعاقدية والمالية:** تطبيق `ON DELETE RESTRICT` على العقود والعروض والطلبات والمراحل وسجلات المراجعة، والاعتماد على `status` أو `deleted_at` (حيث يسمح المنطق) لحفظ السجل التاريخي.
+1. **منع الحذف العشوائي للسجلات التعاقدية والمالية والتدقيقية:** تطبيق `ON DELETE RESTRICT` على العلاقات المرجعية في `projects`, `service_requests`, `offers`, `contracts`, `contract_stages`, `reviews`, `disputes`, `admin_records` وسجلات التوقيع والأحداث؛ لا يُستخدم `CASCADE` لإزالة تاريخ التعاقد، ويُعتمد `status` أو الحذف المنطقي فقط حيث تسمح السياسة.
 2. **ضمان التفرد والسلامة المنطقية (`Data Integrity Constraints`):**
    - كل مستخدم يمتلك **ملفاً مهنياً واحداً على الأكثر**: `UNIQUE(user_id)` في `pro_profiles`.
    - كل عقد يرتبط **بعرض مقبول واحد فقط**: `UNIQUE(offer_id)` في `contracts`.
@@ -47,24 +53,43 @@ erDiagram
     contracts ||--o{ change_agreements : "amends"
     contracts ||--o| reviews : "rated once"
     contracts ||--o{ disputes : "escalates"
+    users ||--o{ admin_records : "audits"
+    directorates ||--o{ projects : "located in"
+    directorates ||--o{ service_requests : "located in"
 ```
 
 ---
 
-## تفصيل الجداول المعتمدة (`18` جدولاً أساسياً على `PostgreSQL`) موزعة على `4` مجموعات تنفيذية
+## نطاق قاعدة البيانات المعتمد: `28` جدولاً
+
+تم اعتماد الجداول الثمانية والعشرين المفصّلة في هذا الملف كنطاق الخطة المعمارية لقاعدة بيانات «بُنيان» في `main`، موزعة على أربع مجموعات:
+
+| المجموعة | النطاق | عدد الجداول |
+| :--- | :--- | ---: |
+| 1 | الحسابات والثوابت والملف المهني | 10 |
+| 2 | المشاريع وطلبات الخدمة والمحادثة السياقية | 6 |
+| 3 | عروض الأسعار والعقود والتوقيع المزدوج | 5 |
+| 4 | التنفيذ والاستلام والتعديلات والتقييم والإدارة | 7 |
+| **الإجمالي المعتمد** | **قاعدة بيانات بُنيان** | **28** |
+
+يُعتمد العدد `28` بدل أي أعداد سابقة (`21` أو `22`) عند توثيق نطاق العمل وقياس تغطية الجداول. اعتماد النطاق لا يعني اكتمال تنفيذ الجداول أو اجتياز اختبارات القيود والعلاقات والحوكمة؛ تُقيَّم حالة التنفيذ بصورة مستقلة.
+
+---
+
+## تفصيل الجداول الـ `28` موزعة على `4` مجموعات تنفيذية
 
 ### المجموعة 1: الحسابات والثوابت والملف المهني *(الأولوية القصوى — مطابقة للشاشات 01–07)*
 
 | الجدول | الأعمدة والقيود الجوهرية | الملاحظات والتطابق مع Flutter |
 | :--- | :--- | :--- |
-| **`users`** | `id (PK), full_name, email (UNIQUE), password_hash, google_id (UNIQUE nullable), phone, system_role ('user'\|'admin'), account_status ('active'\|'suspended'), suspended_reason, suspended_at, timestamps` | أي مستخدم عادي يمكنه العمل كمالك، ويصبح مهنياً إذا أنشأ سجلاً في `pro_profiles`. |
+| **`users`** | `user_id (BIGINT IDENTITY PK)`, `full_name`, `email (UNIQUE)`, `password_hash (NULLABLE)`, `google_id (UNIQUE NULLABLE)`, `phone`, `system_role ('admin'|'owner'|'provider')`, `account_status ('active'|'pending_approval'|'suspended'|'rejected')`, `approved_by (FK users.user_id NULLABLE)`, `status_reason`, `email_verified_at`, `terms_accepted_at`, timestamps | المالك `owner` يصبح `active` عند التسجيل؛ المهني `provider` يبدأ `pending_approval`، ويمكنه رفع وثائقه قبل الاعتماد. قيد `CHECK` يضمن طريقة مصادقة صالحة (كلمة مرور أو Google). |
 | **`governorates`** | `id (VARCHAR PK), name_ar, sort_order` | المعرّفات الرسمية الثابتة المذكورة في الجدول المرجعي أدناه. |
-| **`directorates`** | `id (VARCHAR PK), governorate_id (FK), name_ar, sort_order` | مرتبطة بالمحافظة بمعرّف ثابت مطابق لتطبيق Flutter. |
+| **`directorates`** | `id (VARCHAR(50) PK)`, `governorate_id (VARCHAR(50) NOT NULL FK governorates.id ON DELETE RESTRICT)`, `name_ar`, `sort_order`, `UNIQUE(id, governorate_id)` | المديرية تتبع محافظة واحدة فقط؛ الزوج المركب يدعم ضمان تطابق المحافظة/المديرية في الجداول التابعة. |
 | **`categories`** | `id (VARCHAR PK), title_ar, image_key, sort_order` | الفئات الأربع الرسمية فقط: `engineering, contracting, craftsmen, materials`. |
 | **`services`** | `id (SERIAL PK), category_id (FK), title_ar, is_active` | أنواع العمل الفرعية الـ 16 التابعة للفئات الأربع. |
-| **`pro_profiles`** | `id (PK), user_id (UNIQUE FK), business_name, category_id (FK), business_phone, headquarters_text, founded_year (nullable), years_experience (INT), bio, verification_status ('draft'\|'pending_review'\|'needs_completion'\|'verified'), admin_review_note, identity_doc_path, contract_template_path, completed_projects_count (INT DEFAULT 0), avg_rating (NUMERIC(3,2) nullable), reviews_count (INT DEFAULT 0), verified_at, timestamps` | يعكس شاشة إعداد المهني `05` وملف الدليل `06–07`. |
+| **`pro_profiles`** | `id (PK)`, `user_id (UNIQUE FK users.user_id)`, `business_name`, `category_id (FK categories.id)`, `business_phone`, `headquarters_text`, `founded_year (nullable)`, `years_experience`, `bio`, `verification_status ('draft'|'pending_review'|'needs_completion'|'verified')`, `can_submit_bids (BOOLEAN DEFAULT FALSE)`, `admin_review_note`, `identity_doc_path`, `contract_template_path`, `completed_projects_count (INT DEFAULT 0)`, `avg_rating (NUMERIC(3,2) DEFAULT 0)`, `reviews_count (INT DEFAULT 0)`, `verified_at`, timestamps | يسمح بإنشاء الملف أثناء `users.account_status = pending_approval`، ولا يسمح بالعروض إلا مع `active` + `verified` + `can_submit_bids = true`. |
 | **`pro_services`** | `pro_profile_id (FK), service_id (FK), PRIMARY KEY (pro_profile_id, service_id)` | ربط المهني بأنواع العمل الفعلية التي يقدّمها. |
-| **`pro_service_areas`** | `id (PK), pro_profile_id (FK), governorate_id (FK), directorate_id (FK nullable), covers_entire_governorate (BOOLEAN DEFAULT FALSE)` | **قيد CHECK مهم:** إما `covers_entire_governorate = true` (و`directorate_id IS NULL`) أو تحديد `directorate_id`. |
+| **`pro_service_areas`** | `id (PK)`, `pro_profile_id (FK)`, `governorate_id (VARCHAR(50) NOT NULL FK)`, `directorate_id (VARCHAR(50) NULLABLE)`, `covers_entire_governorate (BOOLEAN NOT NULL DEFAULT FALSE)`، `CHECK` للتغطية، `FOREIGN KEY (directorate_id, governorate_id) REFERENCES directorates(id, governorate_id)` | إذا كانت التغطية لكل المحافظة يجب أن تكون المديرية `NULL`؛ وإلا فالمديرية مطلوبة وتابعة للمحافظة المحددة. |
 | **`pro_portfolio_albums`** | `id (PK), pro_profile_id (FK), title, location_label, service_id (FK nullable), summary, created_at` | ربط الألبوم بـ `service_id` يغذّي نقاط التوصية (`30%`). |
 | **`pro_portfolio_photos`** | `id (PK), album_id (FK), file_path, sort_order` | صور ألبوم الأعمال المنفّذة. |
 
@@ -72,8 +97,8 @@ erDiagram
 
 | الجدول | الأعمدة والقيود الجوهرية | القواعد المنطقية |
 | :--- | :--- | :--- |
-| **`projects`** | `id (PK), owner_id (FK users), title, governorate_id (FK), directorate_id (FK), status ('active'\|'completed'\|'archived'), timestamps` | وعاء يجمع طلبات وعقود مشروع المالك الواحد (أو يُنشأ تلقائياً مع أول طلب). |
-| **`service_requests`** | `id (PK), project_id (FK projects), owner_id (FK users), category_id (FK), service_id (FK), governorate_id (FK), directorate_id (FK), address_note, visibility ('direct'\|'published'), target_pro_id (FK nullable), description, quick_specs (JSONB DEFAULT '{}'), scope_version (INT DEFAULT 1), status ('open'\|'in_offers'\|'contracted'\|'closed'\|'cancelled'), timestamps` | يدعم ترقية الطلب المباشر (`direct` → `published`) على السجل نفسه دون فقدان المرفقات أو العروض. |
+| **`projects`** | `id (PK)`, `owner_id (FK users.user_id ON DELETE RESTRICT)`, `title`, `governorate_id (VARCHAR(50) NOT NULL FK)`, `directorate_id (VARCHAR(50) NOT NULL)`, `FOREIGN KEY (directorate_id, governorate_id) REFERENCES directorates(id, governorate_id) ON DELETE RESTRICT`, `status ('active'|'completed'|'archived')`, timestamps | المالك حساب `users` بدور `owner`؛ له مشاريع متعددة، ولا يوجد جدول `owners` ضمن نطاق الـ28. لا تقبل مديرية من محافظة أخرى. |
+| **`service_requests`** | `id (PK)`, `project_id (FK projects)`, `owner_id (FK users.user_id)`, `category_id (FK)`, `service_id (FK)`, `governorate_id (VARCHAR(50) NOT NULL FK)`, `directorate_id (VARCHAR(50) NOT NULL)`, `FOREIGN KEY (directorate_id, governorate_id) REFERENCES directorates(id, governorate_id)`, `address_note`, `visibility ('direct'|'published')`, `target_pro_id (FK pro_profiles NULLABLE)`, `description`, `quick_specs (JSONB DEFAULT '{}')`, `scope_version (INT >=1 DEFAULT 1)`, `status ('open'|'in_offers'|'contracted'|'closed'|'cancelled')`, timestamps | الطلب مرتبط بمشروع ومالكه، ويُرفض عدم تطابق مالك الطلب مع مالك المشروع. عند زيادة نسخة النطاق تُحوّل العروض المرسلة إلى `needs_reconfirmation`. |
 | **`service_request_attachments`** | `id (PK), service_request_id (FK), file_path, original_name, mime_type, size_bytes, created_at` | محفوظة في قرص خاص وتظهر للمؤهلين بالطلب فقط. |
 | **`request_scope_updates`** | `id (PK), service_request_id (FK), version_number, added_note, source_message_id (nullable), created_at` | يسجل كل توضيح رفعه المالك للنطاق العام لرفع `scope_version`. |
 | **`conversations`** | `id (PK), service_request_id (FK), owner_id (FK), pro_profile_id (FK), UNIQUE(service_request_id, pro_profile_id), created_at` | يضمن سرية المحادثة (`1-to-1`) بين المالك وكل مهني. |
@@ -99,13 +124,13 @@ erDiagram
 | **`change_agreements`** | `id (PK), contract_id (FK), sequence_number, requested_by_user_id (FK), reason, scope_delta_text, price_delta (NUMERIC(14,2)), duration_delta_days (INT), status ('pending_counterparty'\|'approved'\|'rejected'), owner_approved_at, pro_approved_at, created_at` | ملحق تعديل مستقل لا يمس العقد الأصلي إلا بموافقة الطرفين معاً. |
 | **`reviews`** | `id (PK), contract_id (UNIQUE FK), reviewer_user_id (FK), pro_profile_id (FK), rating (SMALLINT CHECK 1..5), comment, pro_reply (nullable), pro_replied_at (nullable), created_at` | تقييم واحد موثّق لكل عقد مغلق + ردّ واحد رسمي للمهني. |
 | **`disputes`** | `id (PK), contract_id (FK), opened_by_user_id (FK), reason, status ('open'\|'under_review'\|'resolved'), admin_resolution_note (nullable), resolved_by_admin_id (FK nullable), resolved_at, created_at` | مسار «رفع خلاف للإدارة» وتوثيق قرار الحل. |
-| **`admin_audit_logs`** | `id (PK), admin_user_id (FK), action_type, target_type, target_id, notes, created_at` | توثيق كل قرارات التوثيق والتعليق وإعادة التفعيل وحل الخلافات. |
+| **`admin_records`** | `id (PK)`, `admin_user_id (FK users.user_id ON DELETE RESTRICT)`, `action_type`, `target_type`, `target_id`, `notes`, `created_at` | سجل إداري غير قابل للتعديل أو الحذف (`UPDATE`/`DELETE` محظوران بـTrigger)، وتُتحقق صلاحية المدير النشط عند الإدراج. الاسم النهائي `admin_records` فقط. |
 
 ---
 
 ## البيانات الأولية المرجعية الثابتة (`Required Seeders IDs`)
 
-يجب مطابقة المعرّفات التالية حرفياً في جدولَي `categories` و`governorates` / `directorates` لضمان توافق تام مع `Flutter`:
+يجب مطابقة المعرّفات التالية حرفيًا في الجداول المرجعية `categories` و`services` و`governorates` و`directorates` لضمان توافق مع Flutter وLaravel API. تُدرج عبر `ReferenceDataSeeder` باستخدام `upsert`.
 
 1. **الفئات الأربع (`categories`):**
    - `engineering` — `هندسة ومكاتب هندسية` (`تصميم مخططات معمارية وإنشائية`، `إشراف هندسي ميداني على التنفيذ`، `فحص وتقييم هندسي لمبنى قائم`، `حصر كميات ومواصفات فنية`)
@@ -129,3 +154,156 @@ erDiagram
 - `idx_service_requests_matching ON service_requests (visibility, status, category_id, service_id, governorate_id, directorate_id)`
 - `idx_offers_request ON offers (service_request_id, status)`
 - `idx_contract_stages_order ON contract_stages (contract_id, sort_order)`
+
+---
+
+## ترتيب ملفات Laravel Migrations الإلزامي (28 جدولًا)
+
+**Migration مستقل لكل جدول**، مع ترتيب زمني تصاعدي حسب الاعتماديات. هذا ترتيب الجداول المرجعي، وتُنشأ Migrations إضافية منفصلة لدوال PostgreSQL وTriggers والقيود المؤجلة (ليست جداول جديدة).
+
+| الترتيب | اسم جدول Migration | الترتيب | اسم جدول Migration |
+|---:|---|---:|---|
+| 01 | `users` | 15 | `conversations` |
+| 02 | `governorates` | 16 | `messages` |
+| 03 | `directorates` | 17 | `offers` |
+| 04 | `categories` | 18 | `offer_milestones` |
+| 05 | `services` | 19 | `contracts` |
+| 06 | `pro_profiles` | 20 | `contract_signatures` |
+| 07 | `pro_services` | 21 | `contract_events` |
+| 08 | `pro_service_areas` | 22 | `contract_stages` |
+| 09 | `pro_portfolio_albums` | 23 | `stage_updates` |
+| 10 | `pro_portfolio_photos` | 24 | `stage_update_photos` |
+| 11 | `projects` | 25 | `change_agreements` |
+| 12 | `service_requests` | 26 | `reviews` |
+| 13 | `service_request_attachments` | 27 | `disputes` |
+| 14 | `request_scope_updates` | 28 | `admin_records` |
+
+**اعتمادية مؤجلة مهمة:** `request_scope_updates.source_message_id` يشير اختياريًا إلى `messages.id`؛ لا تُنشأ هذه العلاقة في Migration الجدول رقم 14 قبل وجود `messages`. تُضاف FK في Migration لاحقة بعد الجدول 16، أو يُعدّل الترتيب دون تغيير عدد الجداول.
+
+**الهوية المرجعية:** المفتاح الأساسي في `users` هو **`user_id` فقط**، أما بقية الجداول الرقمية فتستخدم `id` ما لم ينص تصميم معتمد لاحق على خلاف ذلك. `governorates.id` و`directorates.id` و`categories.id` معرفات نصية ثابتة. `pro_services` جدول ربط بمفتاح مركب.
+
+## سياسة الحسابات والأدوار (ملزمة لـSQL وLaravel وFlutter)
+
+```sql
+ALTER TABLE public.users
+    ADD CONSTRAINT chk_users_system_role
+    CHECK (system_role IN ('admin', 'owner', 'provider'));
+
+ALTER TABLE public.users
+    ADD CONSTRAINT chk_users_account_status
+    CHECK (account_status IN ('active', 'pending_approval', 'suspended', 'rejected'));
+```
+
+- **المالك:** يُسجَّل بدور `owner` وحالة `active` فورًا، ويملك أكثر من مشروع بواسطة `projects.owner_id → users.user_id`. لا يُنشأ جدول `owners` مستقل.
+- **المهني:** يُسجَّل بدور `provider` وحالة `pending_approval`؛ يستطيع إنشاء `pro_profiles` وتعديله ورفع الوثائق، دون السماح بإرسال عرض.
+- **اعتماد المهني:** في Transaction واحدة تُحدَّث `users.account_status = 'active'` و`pro_profiles.verification_status = 'verified'` و`pro_profiles.can_submit_bids = true`، مع إدراج سجل في `admin_records`.
+- **رفض/تعليق المهني:** يُمنع إرسال عروض جديدة دون حذف العقود أو العروض أو الأحداث السابقة.
+- **التحقق من صلاحية العرض في Laravel:** يجب اجتماع `system_role = 'provider'` و`account_status = 'active'` و`verification_status = 'verified'` و`can_submit_bids = true`. لا يعتمد المنع على Flutter فقط.
+- لا يُستخدم `pending`؛ الاسم الوحيد لحالة الانتظار هو `pending_approval`.
+- البريد يُطبَّع، ويُضمن وجود طريقة مصادقة صحيحة (كلمة مرور مجزأة أو Google ID)، مع قواعد تحقق مناسبة للهاتف وسبب التعليق/الرفض.
+
+## سياسة المحافظة والمديرية (إلزامية بثلاث طبقات)
+
+**لا يجوز اختيار المديرية قبل المحافظة، ولا يجوز حفظ مديرية لا تتبع المحافظة المختارة.**
+
+**PostgreSQL — الضمان النهائي:**
+
+```sql
+-- عند إنشاء directorates، مع وجود governorates مسبقًا:
+-- governorate_id VARCHAR(50) NOT NULL REFERENCES governorates(id) ON DELETE RESTRICT
+ALTER TABLE public.directorates
+    ADD CONSTRAINT uq_directorates_id_governorate UNIQUE (id, governorate_id);
+
+-- بعد إنشاء projects:
+ALTER TABLE public.projects
+    ADD CONSTRAINT fk_projects_directorate_governorate
+    FOREIGN KEY (directorate_id, governorate_id)
+    REFERENCES public.directorates(id, governorate_id)
+    ON DELETE RESTRICT;
+
+-- بعد إنشاء service_requests:
+ALTER TABLE public.service_requests
+    ADD CONSTRAINT fk_requests_directorate_governorate
+    FOREIGN KEY (directorate_id, governorate_id)
+    REFERENCES public.directorates(id, governorate_id)
+    ON DELETE RESTRICT;
+
+-- عند إنشاء pro_service_areas، تُطبّق قاعدة التغطية:
+ALTER TABLE public.pro_service_areas
+    ADD CONSTRAINT chk_pro_service_areas_coverage
+    CHECK (
+      (covers_entire_governorate = TRUE AND directorate_id IS NULL)
+      OR
+      (covers_entire_governorate = FALSE AND directorate_id IS NOT NULL)
+    );
+-- مع FOREIGN KEY (directorate_id, governorate_id)
+-- REFERENCES directorates(id, governorate_id) ON DELETE RESTRICT.
+```
+
+**تنبيه تنفيذي:** يجب أن يكون `governorate_id` و`directorate_id` في `projects` و`service_requests` من نوع `VARCHAR(50) NOT NULL`؛ ويكون `governorate_id` في `pro_service_areas` غير قابل لـNULL، بينما `directorate_id` اختياري عند تغطية المحافظة كاملة. قيود FK المركبة لا تغني عن FK مستقل لـ`governorate_id` عند السماح بمديرية `NULL`.
+
+**Laravel:** يجب أن يتحقق Form Request من وجود المحافظة أولًا، ثم أن `directorate_id` تتبع `governorate_id` المختارة، وإعادة `HTTP 422` مع رسالة واضحة عند عدم التطابق.
+
+**Flutter:** اختيار المحافظة إلزامي أولًا؛ المديرية تكون معطلة حتى اختيار المحافظة؛ تعرض المديريات التابعة فقط؛ عند تغيير المحافظة يُمسح اختيار المديرية السابق وتُحمَّل القائمة الجديدة.
+
+**اختبارات القبول:** محافظة بلا مديرية (في مشروع يتطلب مديرية) تُرفض؛ مديرية بلا محافظة تُرفض؛ مديرية تابعة لمحافظة أخرى تُرفض حتى لو أرسلت من API مباشرة؛ تغطية محافظة كاملة لا تسمح بقيمة `directorate_id`.
+
+## القيود والفهارس ومشغلات الحوكمة
+
+### قواعد سلامة البيانات
+
+1. `UNIQUE(pro_profiles.user_id)`؛ `UNIQUE(contracts.offer_id)`؛ `UNIQUE(reviews.contract_id)`؛ `UNIQUE(conversations.service_request_id, conversations.pro_profile_id)`؛ `UNIQUE(contract_signatures.contract_id, contract_signatures.signer_role)`.
+2. `CHECK(contract_stages.progress_percent BETWEEN 0 AND 100)` و`CHECK(reviews.rating BETWEEN 1 AND 5)`، مع نوع `SMALLINT` لهذين الحقلين.
+3. جميع العملات محصورة في `YER` و`SAR` و`USD`، وكل قيم `status` و`visibility` و`signer_role` و`pricing_type` تُقيد صراحةً بقيم مخطط الجداول أعلاه.
+4. المبالغ `NUMERIC(14,2)` والكميات `NUMERIC(12,2)`؛ حقول `JSONB` تستخدم القيمة الافتراضية `'{}'` للكائنات و`'[]'` للقوائم بحسب دلالتها، مع `NOT NULL` عند الحاجة.
+5. **حماية السجل التاريخي:** `ON DELETE RESTRICT` في العلاقات التعاقدية والمالية والتدقيقية. لا يُحذف تاريخ العروض والعقود والتوقيعات والتقييمات والتعديلات والنزاعات بالحذف المتسلسل.
+6. **قاعدة واحدة للعقد المقبول:** `UNIQUE(contracts.offer_id)` يمنع تكرار عقد لنفس العرض؛ ويجب ضمان عدم قبول عرضين لنفس طلب الخدمة عبر Transaction/قيد مناسب، لأن هذا القيد وحده لا يمنع ذلك.
+
+### PL/pgSQL Triggers
+
+- **منع العبث:** Trigger قبل `UPDATE` أو `DELETE` على `admin_records` و`contract_events` و`request_scope_updates` يرفع `RAISE EXCEPTION`. يُنشأ عبر Laravel Migration بعد وجود الجداول.
+- **تحديث التقييم:** Trigger بعد إدراج تقييم في `reviews` يعيد حساب `pro_profiles.avg_rating` و`reviews_count` من التقييمات الفعلية، مع اختبار حالات عدم وجود تقييمات والتزامن.
+- **تغيير نطاق الطلب:** Trigger عند زيادة `service_requests.scope_version` يغير عروض `offers` ذات `status = 'sent'` إلى `needs_reconfirmation`؛ لا يمس العروض المقبولة أو المغلقة.
+- **التحقق من المهني:** لا تمنع Triggers إنشاء/تعديل `pro_profiles` عندما يكون حساب المهني `pending_approval`، لكن تمنع إرسال عرض قبل التوثيق.
+
+### الفهارس الخمسة الإلزامية
+
+الأسماء وتعريفات الأعمدة المبينة في قسم **Performance Indexes** أعلاه ملزمة حرفيًا، وتُنشأ مرة واحدة عبر Migrations مع اختبار `EXPLAIN` لاستعلامات الدليل والبحث والعروض والمراحل.
+
+## بيانات Seeder المرجعية (لا تُغيَّر معرّفاتها)
+
+- **4 فئات:** `engineering`, `contracting`, `craftsmen`, `materials`.
+- **16 خدمة:** أربع خدمات لكل فئة؛ الأسماء العربية الأساسية مذكورة في قسم **Required Seeders IDs** أعلاه، وتُربط عبر `services.category_id`.
+- **6 محافظات / 27 مديرية:** يجب اعتماد معرفات `governorates.id` و`directorates.id` الواردة أعلاه **حرفيًا**. المديريات اليمنية المعروضة بالأسماء العربية، وفق التسلسل:
+  - `aden`: `khormaksar` (خور مكسر)، `mansoora` (المنصورة)، `sheikh_othman` (الشيخ عثمان)، `crater` (صيرة/كريتر).
+  - `taiz`: `qahirah` (القاهرة)، `mudhaffar` (المظفر)، `salah` (صالة).
+  - `ibb`: `dhihar` (الظهار)، `mashannah` (المشنة)، `jiblah` (جبلة).
+  - `hadhramaut`: `mukalla` (مدينة المكلا)، `seiyun` (سيئون)، `tarim` (تريم).
+- تُستخدم `upsert` مع مفاتيح التفرد المناسبة لتفادي التكرار. يجب التحقق من الأعداد (`4`، `16`، `6`، `27`) في اختبارات Seeders.
+
+## سياسة التنفيذ والتسليم بين الفروع
+
+| الطرف | المطلوب | دليل القبول |
+|---|---|---|
+| **Database** — `@ahmedobeed339-cmyk` | مراجعة الـ28 جدولًا في `database/sql`، تصحيح FK إلى `users.user_id`، مطابقة SQL مع Migrations، إعداد فهارس وقيود وSeeders، وتقرير الفروقات | جدول مقارنة SQL ↔ Migrations، فحص `pg_constraint` و`pg_indexes`، وتقرير نتائج اختبارات المرجعية |
+| **Backend** — `@engmalsayedit-rgb` | إنشاء/ترقية Laravel Migrations مستقلة لكل جدول، تحديث Models/Relations/Controllers/Resources/Validation/Policies، تنفيذ Triggers وAPI المحافظات والمديريات | نجاح `php artisan migrate` على قاعدة اختبار، ونجاح اختبارات التسجيل والتوثيق والعروض والعقود |
+| **Frontend** — `@Ali778673009` | تحديث Flutter API Models وعمليات اختيار المحافظة والمديرية وحالات التسجيل والعروض والعقود | اختبار واجهة: المديرية معطلة قبل المحافظة، وتصفيرها عند تغيير المحافظة، والتوافق مع استجابات API |
+
+**التسلسل:** (1) مراجعة التصميم والتسمية → (2) Migrations Laravel → (3) مطابقة SQL المرجعي → (4) Seeders → (5) اختبارات PostgreSQL/Laravel/Flutter → (6) Pull Requests ومراجعة مشتركة قبل الدمج.
+
+**ممنوع** تنفيذ `migrate:fresh` أو `DROP ... CASCADE` أو إعادة تسمية جداول مستخدمة على قاعدة تحوي بيانات حقيقية دون نسخة احتياطية وخطة ترحيل معتمدة. لا تعني هذه الوثيقة أن الأكواد في الفروع الثلاثة قد توحدت فعليًا.
+
+## قائمة مراجعة نهائية لمسؤول قاعدة البيانات
+
+- [ ] الجداول الـ28 بأسمائها المعتمدة، دون الجداول القديمة المتعارضة.
+- [ ] `users.user_id` هو المفتاح المرجعي في كل FK إلى المستخدم.
+- [ ] `pro_profiles` و`projects` و`offers` و`admin_records` بالأسماء النهائية.
+- [ ] `account_status` يحوي `pending_approval` ولا يحوي `pending`.
+- [ ] `governorates` و`directorates` منفصلان، وFK المركب يرفض المديرية التابعة لمحافظة أخرى.
+- [ ] تسجيل المالك `active` والمهني `pending_approval`، والسماح باستكمال الملف ومنع العرض قبل التوثيق.
+- [ ] القيود الخمسة `UNIQUE` وقيود `CHECK` و`ON DELETE RESTRICT` تعمل.
+- [ ] الفهارس الخمسة بالأسماء والأعمدة المطلوبة.
+- [ ] Triggers الحوكمة والتقييم وتغيير النطاق تعمل.
+- [ ] Seeders تدرج 4 فئات و16 خدمة و6 محافظات و27 مديرية دون تكرار.
+- [ ] ملفات SQL مطابقة لـLaravel Migrations، مع توثيق أي اختلاف لم يُحسم.
+- [ ] اختبارات ناجحة على قاعدة منفصلة، وPR للمراجعة قبل الدمج.
