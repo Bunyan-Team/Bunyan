@@ -1,25 +1,27 @@
-# فهرس التوثيق الهندسي الموحّد لمشروع «بُنيان» (BUNYAN)
+# فهرس الوثائق الهندسية المشتركة — بُنيان R2 (2026-12-22)
 
-يمثّل مجلد `docs/` المرجع المركزي المشترك على الفرع **`main`** الذي يربط عمل الأعضاء الثلاثة بتكامل كامل:
+هذه الوثائق نسخ مرجعية متطابقة في main وbackend وfrontend وdatabase؛ التنفيذ في فرعه المخصص. لم يتم تعديل الكود أو اختبار مخطط R2 في هذا التحديث.
 
-| الوثيقة | الغرض | المسؤول المعني |
-| :--- | :--- | :--- |
-| **[`UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md`](./UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md)** | **المرجع الحاكم الموحّد:** قاموس المفاتيح والحالات، حل التضاربات الـ 7 بين الفروع الثلاثة، وملاحظات العمل لكل عضو. | الفريق بالكامل (`#1`, `#3`, `#4`) |
-| **[`AUTH_LARAVEL_API_GUIDE.md`](./AUTH_LARAVEL_API_GUIDE.md)** | عقد ربط شاشات المصادقة والتعريف (`02–04`) مع `Laravel 13 Sanctum`، `ApiResponse`، و`UserResource`. | `@engmalsayedit-rgb` + `@Ali778673009` |
-| **[`DATABASE_SCHEMA_PLAN.md`](./DATABASE_SCHEMA_PLAN.md)** | المخطط الموحّد لقاعدة البيانات (`21` جدولاً على `PostgreSQL 18.2`)، القيود، الـ Triggers، والبيانات التأسيسية (`IDs` والـ `slugs`). | `@ahmedobeed339-cmyk` (`database` — Issue `#4`) |
-| **[`BACKEND_LARAVEL_ROADMAP.md`](./BACKEND_LARAVEL_ROADMAP.md)** | خارطة بناء `Laravel 13 RESTful JSON APIs` (بما فيها `/api/v1/admin/*` وميزات `Houzz Pro`) عبر `4` دفعات. | `@engmalsayedit-rgb` (`backend` — Issue `#1`) |
-| **[`UI_UX_ANALYSIS_AND_AUDIT.md`](./UI_UX_ANALYSIS_AND_AUDIT.md)** | فحص الواجهات المنفّذة (`01–07`) + الدراسة التفصيلية الكاملة للمحطات `3 و4 و5` (`08–14`) + **الشاشة `15` (لوحة مدير النظام بـ `Flutter Web`)**. | `@Ali778673009` (`frontend` — Issue `#3`) |
-| **[`bunyan_design_catalog.html`](./bunyan_design_catalog.html)** | الكتالوج البصري التفاعلي للألوان (`#16324F`, `#C4623A`, `#F7F5F2`) والخط الرسمي (`IBM Plex Sans Arabic`). | الفريق بالكامل |
+| الوثيقة | دورها |
+|---|---|
+| [UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md](./UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md) | قرارات 28 جدولًا، ملكية ودور واحد وحوكمة |
+| [DATABASE_SCHEMA_PLAN.md](./DATABASE_SCHEMA_PLAN.md) | جميع الجداول والقيود والفهارس والـSeeders |
+| [API_CONTRACT_V1.md](./API_CONTRACT_V1.md) | REST API, DTO, HTTP codes, JSON examples بين Backend وFrontend |
+| [AUTH_LARAVEL_API_GUIDE.md](./AUTH_LARAVEL_API_GUIDE.md) | خطوات التسجيل واعتماد المهني والمصادقة |
+| [BACKEND_LARAVEL_ROADMAP.md](./BACKEND_LARAVEL_ROADMAP.md) | وحدات Backend وتسلسل التنفيذ |
+| [ARCHITECTURE_REVIEW_R2.md](./ARCHITECTURE_REVIEW_R2.md) | القرارات المعتمدة، توصيات الأمان/تنقيب البيانات وما يحتاج موافقة |
+| [UI_UX_ANALYSIS_AND_AUDIT.md](./UI_UX_ANALYSIS_AND_AUDIT.md) | دراسة واجهات 01–15 / الهوية؛ قراءة مع قواعد R2 |
+| [bunyan_design_catalog.html](./bunyan_design_catalog.html) | الهوية البصرية |
+| [تقرير توحيد API](https://github.com/Bunyan-Team/Bunyan/blob/backend/backend/API_UNIFICATION_REPORT.md) | فروقات التنفيذ الحالي والهدف والمهمات |
+| [ترتيب SQL](https://github.com/Bunyan-Team/Bunyan/blob/database/database/sql/00_SQL_EXECUTION_ORDER.md) | 28 ملفات مرجعية واختبارات |
 
----
+## رحلة النظام وحالة العمل
+| المحطة | الشاشات | هدف التكامل |
+|---|---|---|
+| 1 | 01–05 | تسجيل ودور واحد وإعداد المهني |
+| 2 | 06–07 | الدليل والملف/المعرض |
+| 3 | 08–09 | مشروع → طلب مباشر/منشور → توصية ومحادثة |
+| 4 | 10–11 | العروض والعقود والتوقيع |
+| 5 | 12–15 | مراحل التنفيذ والتغيير والتقييم والنزاعات ولوحة المدير |
 
-## حالة شاشات النظام الكاملة (`14` شاشة + الشاشة `15` لوحة مدير النظام بـ `Flutter Web`)
-
-| المحطة | الشاشات | الحالة | التغطية في الفروع |
-| :--- | :--- | :---: | :--- |
-| **التأسيس والهوية** | نظام التصميم + `AdaptiveShell` | ✅ **مكتمل ومفحوص** | كود جاهز في فرع `frontend` |
-| **المحطة 1: الدخول والأدوار** | `01` الرئيسية، `02` بوابة الدخول، `03` الدخول بالبريد، `04` اختيار الاستخدام، `05` إعداد المهني وتبويب `أعمالي` | ✅ **مكتمل في `frontend` + الجزء أ في `backend`** | جداول الحوكمة + `register/login/me/logout/lookups` في `backend` |
-| **المحطة 2: الدليل والملف** | `06` دليل المهنيين والفلاتر المترابطة، `07` ملف المهني العام وزر `✉️ راسل المهني` | ✅ **مكتمل ومفحوص في `frontend`** | محرك التوصية + ملف المهني في الدفعة `2` (`backend`) |
-| **المحطة 3: الطلبات والتوصية والـ CRM** | `08` إنشاء طلب خدمة، `09` الفرص (`CRM`) + صندوق الرسائل + المحادثة `1-to-1` وقفل النطاق (`v1 → v2`) | ✅ **مكتمل في `frontend` (مع الدفعة 1 `Houzz Pro`)** | الجداول في `DATABASE_SCHEMA_PLAN` والـ APIs في الدفعة `3` |
-| **المحطة 4: العروض والعقد** | `10` إعداد عروض الأسعار الاحترافية (قوالب، مسودات، خصم) ومقارنتها ورفضها/قبولها، `11` العقد المدمج والتوقيع الإلكتروني المزدوج | ✅ **الشاشة `10` مكتملة في `frontend` \| `11` قادمة** | جداول `service_offers` و`contracts` والـ APIs في الدفعة `4` |
-| **المحطة 5: التنفيذ والإدارة** | `12` مساحة المشروع المشتركة، `13` المراحل (`0–100%`) والاستلام واتفاق التغيير، `14` الإغلاق والتقييم، **`15` لوحة مدير النظام (`Flutter Web`)** | 📐 **محلّل ومجاهز للتنفيذ** | **واجهة المدير بـ `Flutter Web` في `frontend`** + **`Admin JSON APIs` في `backend`** |
+الوثائق السابقة سجلت تقدم UI واختبارات backend على المخطط السابق. لا نحدد نسب اكتمال R2 إلا بعد تشغيل اختبارات PostgreSQL/Laravel/Flutter وPRs مشتركة. 
