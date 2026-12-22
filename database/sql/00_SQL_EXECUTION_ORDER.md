@@ -1,26 +1,44 @@
-# ترتيب تنفيذ ملفات قاعدة البيانات (`PostgreSQL`) — المهمة `#4`
+# ترتيب SQL المرجعي — R2 / 28 جدولًا (Issue #4)
 
-مرجعك التصميمي الكامل للجداول والعلاقات والقيود هو: [`../../docs/DATABASE_SCHEMA_PLAN.md`](../../docs/DATABASE_SCHEMA_PLAN.md).
+**المصدر التنفيذي:** Laravel Migrations (ملف مستقل لكل جدول مع migrations إضافية للقيود المؤجلة والمشغلات). ملفات SQL هنا مطابقة للمراجعة أو قاعدة اختبار مستقلة؛ لا تُشغل لإنشاء الجداول فوق Migrations. [الخطة الشاملة](../../docs/DATABASE_SCHEMA_PLAN.md).
 
-## تشغيل الجزء الحالي (الحسابات والمواقع وأصحاب المشاريع)
+| # | الملف المتوقع | الاعتماد/ملاحظة |
+|---:|---|---|
+| 01 | users.sql | user_id؛ self approved_by؛ دور واحد |
+| 02 | governorates.sql | نصي |
+| 03 | directorates.sql | governorates + UNIQUE(id,governorate_id) |
+| 04 | categories.sql | نصي |
+| 05 | services.sql | categories, UNIQUE(id,category_id) |
+| 06 | pro_profiles.sql | users.user_id UNIQUE, categories |
+| 07 | pro_services.sql | profiles, services؛ PK مركب |
+| 08 | pro_service_areas.sql | profiles, governorates, directorates؛ FK مركب |
+| 09 | pro_portfolio_albums.sql | profiles, services اختياري |
+| 10 | pro_portfolio_photos.sql | albums |
+| 11 | projects.sql | users, location pair؛ project_type, description, address_note؛ UNIQUE(id,owner_id) |
+| 12 | service_requests.sql | projects/users/services/categories/profiles؛ FK المالك والفئة؛ location موروث |
+| 13 | service_request_attachments.sql | requests |
+| 14 | request_scope_updates.sql | requests؛ source_message_id FK مؤجل |
+| 15 | conversations.sql | requests/users/profiles |
+| 16 | messages.sql | conversations/users؛ أضف FK المؤجل بعده |
+| 17 | offers.sql | requests/profiles |
+| 18 | offer_milestones.sql | offers |
+| 19 | contracts.sql | offers/requests/projects/users/profiles |
+| 20 | contract_signatures.sql | contracts/users |
+| 21 | contract_events.sql | contracts/users |
+| 22 | contract_stages.sql | contracts |
+| 23 | stage_updates.sql | stages/users |
+| 24 | stage_update_photos.sql | updates |
+| 25 | change_agreements.sql | contracts/users |
+| 26 | reviews.sql | contracts/users/profiles |
+| 27 | disputes.sql | contracts/users |
+| 28 | admin_records.sql | users.user_id؛ هدف متعدد الأنواع مع تحقق؛ old/new JSONB |
 
-على قاعدة PostgreSQL جديدة، شغّل [users.sql](users.sql) لإنشاء جدول المستخدمين، ثم [locations.sql](locations.sql) لإنشاء جدول المواقع، ثم [owners.sql](owners.sql) لإنشاء جدول أصحاب المشاريع وربطه بالجدولين السابقين.
+ثم المراجع seeders: categories_seed.sql, services_seed.sql, governorates_seed.sql, directorates_seed.sql بحسب الاعتمادية (4/16/6/27)؛ تطابق أسماء/IDs مع Laravel ReferenceDataSeeder. أضف الحوكمة والفهارس بعد الجداول المعنية. لا يوجد جدول owners/locations/service_providers أو admin_audit_logs ضمن R2.
 
-إذا كانت القاعدة تحتوي على جدول المستخدمين السابق، يلزم ترحيل بياناته والتحقق من البريد والأدوار قبل اعتماد التصميم الجديد.
-
-## خطة المشروع الأوسع وترتيب ملفاتها المقترح داخل هذا المجلد (`database/sql/`)
-1. **`01_schema_core_and_pros.sql`**
-   - جداول: `users`, `governorates`, `directorates`, `categories`, `services`, `pro_profiles`, `pro_services`, `pro_service_areas`, `pro_portfolio_albums`, `pro_portfolio_photos`.
-   - تضمين قيود `UNIQUE(user_id)` و`CHECK` لتغطية كامل المحافظة مقابل المديريات.
-2. **`02_schema_requests_and_chats.sql`**
-   - جداول: `projects`, `service_requests`, `service_request_attachments`, `request_scope_updates`, `conversations`, `messages`.
-   - تضمين قيد `UNIQUE(service_request_id, pro_profile_id)` لحفظ سرية المحادثة (`1-to-1`).
-3. **`03_schema_offers_contracts_execution.sql`**
-   - جداول: `offers`, `offer_milestones`, `contracts`, `contract_signatures`, `contract_events`, `contract_stages`, `stage_updates`, `stage_update_photos`, `change_agreements`, `reviews`, `disputes`, `admin_audit_logs`.
-   - تضمين قيود `UNIQUE(offer_id)` في `contracts`، و`UNIQUE(contract_id, signer_role)` في `contract_signatures`، و`UNIQUE(contract_id)` في `reviews`، وسياسات `ON DELETE RESTRICT`.
-4. **`04_indexes_and_seeders.sql`**
-   - الفهارس المركبة لتسريع الدليل ومحرك التوصية (`idx_pro_profiles_directory`, `idx_pro_service_areas_lookup`, ...).
-   - البيانات الأولية الثابتة المطابقة لـ `Flutter`: الفئات الـ 4 (`engineering, contracting, craftsmen, materials`) والخدمات الـ 16 + المحافظات والمديريات (`amanat_alasimah` بمديرياتها الـ 10 + `sanaa_gov, aden, taiz, ibb, hadhramaut`).
-
-## ضع مخطط الـ ERD داخل:
-- `database/erd/` (صورة PNG/SVG أو ملف `.dbml` / `.sql`).
+## فروقات R2 المطلوب تنفيذها
+- users: دور واحد، المالك active فور التسجيل، المدير بإجراء إداري؛ pro_profiles pending مسموح.
+- projects: حقول جديدة وتصنيف، + فهرس idx_projects_location_lookup.
+- service_requests: title + FK(project_id,owner_id) وFK(service_id,category_id)، إزالة site fields بعد ترحيل آمن؛ CHECK direct/published؛ idx_service_requests_matching(visibility,status,category_id,service_id,project_id).
+- admin_records: تصحيح users.id → users.user_id وتوحيد id/action_type/target_type/target_id؛ JSONB old_values/new_values، append-only، رفض UPDATE/DELETE/TRUNCATE لحساب التطبيق.
+- مشغلات منع العبث وتغيير النطاق وتحديث التقييم، التفرد وقيد عرض مقبول واحد وفق `DATABASE_SCHEMA_PLAN.md`. احفظ التوقيعات والسجلات التاريخية.
+- يوجد 15 ملف SQL نطاق عند المراجعة؛ هذه القائمة 28 **مستهدفة**، ليست إثبات أن كل ملف أُنشئ. لا تُسقط بيانات حقيقية؛ افحص قاعدة اختبار فقط. سلّم تقرير SQL↔Migration وERD محدّث + seed/constraints/indexes tests.
