@@ -1,5 +1,10 @@
 # ترقية مخطط الحسابات في PostgreSQL
 
+> [!WARNING]
+> **أرشيف ترقية قديمة إلى 16 جدولًا، ليس ترحيلًا إلى R2.** لا تنفّذ السكربتات أدناه لبناء مخطط الـ28 الجديد أو فوق بيانات إنتاج. مرجع R2 [DATABASE_SCHEMA_PLAN.md](../docs/DATABASE_SCHEMA_PLAN.md) و[API_UNIFICATION_REPORT.md](./API_UNIFICATION_REPORT.md). يراجع Backend/Database mapping المالك/المهني/الموقع/سجل الإدارة، يحتفظان بالبيانات غير المتوافقة، ويكتبان Migrations تصاعدية واختبارات استعادة. لا DROP CASCADE/migrate:fresh على بيانات حقيقية.
+
+## دليل تاريخي للإصدار السابق
+
 مخطط Laravel في هذه الدفعة يستخدم أدوار `admin` و`owner` و`provider`، وحالات `pending_approval` و`active` و`rejected` و`suspended`، وجدول التدقيق `administrative_records`. هذه هي القيم المطلوب مراجعتها مع فريق قاعدة البيانات في المهمة #4 قبل الدمج. هجرات Laravel هي المصدر الذي يبني مخطط تشغيل التطبيق.
 
 ## قاعدة جديدة
