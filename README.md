@@ -14,6 +14,13 @@
 
 ---
 
+## المرجع المشترك المعتمد R2 (2026-12-22)
+
+- 28 جدولًا فقط لنطاق الأعمال، Laravel Migrations مصدر التنفيذ، PostgreSQL SQL مرجع مطابق. `users.user_id`، دور واحد owner/provider/admin؛ owner active، provider pending_approval حتى التوثيق؛ إنشاء المدير بإجراء إداري محمي لا تسجيل عام.
+- اعتماد `pro_profiles` ومعرض الأعمال؛ `projects` حقول description/project_type/address_note وأنواع small,medium,residential_complex,villa,other؛ `service_requests` يحتفظ owner_id/category_id ويرث الموقع من المشروع ويطبق direct/published؛ `admin_records` سجل append-only مع old_values/new_values دون أسرار.
+- Flutter Mobile/Web Admin يستهلك API V1 فقط. المسارات والحقول وحالات HTTP/JSON في [API_CONTRACT_V1.md](./docs/API_CONTRACT_V1.md)، [القرار المعماري](./docs/UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md)، [التوصيات](./docs/ARCHITECTURE_REVIEW_R2.md).
+- **حالة التنفيذ:** توحيد هذه الوثائق لا يعني أن SQL أو Migrations أو endpoints أو Flutter متطابقة حاليًا. يجب اجتياز الاختبارات والـPRs الخاصة بالتنفيذ قبل إعلان التوافق.
+
 ## تقسيم العمل والفروع المستقلة على GitHub
 
 لضمان عمل الأعضاء بالتوازي دون أي تعارض في الملفات، يعمل كل عضو حصراً داخل **فرعه المخصّص ومجلده المخصّص**، ويُمنع الدفع المباشر إلى `main` (يُدمج العمل عبر `Pull Request` بعد المراجعة):
@@ -30,7 +37,7 @@
 
 1. **الاستنساخ لأول مرة:**
    ```bash
-   git clone https://github.com/GraduationProject-Bunyan/Bunyan.git
+   git clone https://github.com/Bunyan-Team/Bunyan.git
    cd Bunyan
    ```
 2. **الدخول إلى فرعك المخصص (مثال: `backend` أو `database` أو `frontend`):**
@@ -56,6 +63,16 @@
 ## المراجع والملفات التوثيقية في `docs/`
 - [`docs/README.md`](./docs/README.md) — الفهرس العام وجدول تقدم شاشات النظام (`01–14`).
 - [`docs/UI_UX_ANALYSIS_AND_AUDIT.md`](./docs/UI_UX_ANALYSIS_AND_AUDIT.md) — الدراسة الكاملة للواجهات ومقارنة `Houzz` و`Houzz Pro`.
-- [`docs/DATABASE_SCHEMA_PLAN.md`](./docs/DATABASE_SCHEMA_PLAN.md) — المخطط القياسي الكامل لقاعدة البيانات (`18` جدولاً) والبيانات الأولية المطلوبة.
-- [`docs/BACKEND_LARAVEL_ROADMAP.md`](./docs/BACKEND_LARAVEL_ROADMAP.md) — خارطة بناء الـ `API` ولوحة الإدارة على `Laravel` عبر `4` دفعات.
+- [`docs/DATABASE_SCHEMA_PLAN.md`](./docs/DATABASE_SCHEMA_PLAN.md) — المخطط القياسي الكامل لقاعدة البيانات (`28` جدولًا — R2) والبيانات الأولية المطلوبة.
+- [`docs/BACKEND_LARAVEL_ROADMAP.md`](./docs/BACKEND_LARAVEL_ROADMAP.md) — خارطة بناء الـ `API` على Laravel عبر دفعات التنفيذ؛ لوحة الإدارة في Flutter.
+- [`docs/API_CONTRACT_V1.md`](./docs/API_CONTRACT_V1.md) — العقد الموحد للحقول والمسارات واستجابات JSON.
+- [`docs/UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md`](./docs/UNIFIED_TERMINOLOGY_AND_ARCHITECTURE.md) — القرارات المعمارية والأسماء.
+- [`docs/ARCHITECTURE_REVIEW_R2.md`](./docs/ARCHITECTURE_REVIEW_R2.md) — القرارات والتوصيات غير المعتمدة والتدقيق.
+- [`docs/AUTH_LARAVEL_API_GUIDE.md`](./docs/AUTH_LARAVEL_API_GUIDE.md) — تدفقات الحسابات والمصادقة.
 - [`docs/bunyan_design_catalog.html`](./docs/bunyan_design_catalog.html) — كتالوج الهوية اللونية والخطوط.
+
+## بوابة التسليم المشتركة
+- Backend: Migrations/Models/Policies/Resources/Feature Tests مطابقة للعقد؛ التقرير [API_UNIFICATION_REPORT.md](https://github.com/Bunyan-Team/Bunyan/blob/backend/backend/API_UNIFICATION_REPORT.md).
+- Database: ERD وSQL/Seeders مطابقة لكل Migration، 28 جدول نطاق، تحقق القيود والفهارس ورفض تعارض المواقع والمالك والفئة.
+- Frontend: DTO/Enums/API Client وحالات الحساب والانتقال بين الشاشات وValidation وFlutter tests؛ لا وصول مباشر لقاعدة البيانات.
+- قبل دمج الكود راجع التغييرات الكاسرة مع الفريق، ولا تستخدم `migrate:fresh` أو `DROP CASCADE` على بيانات فعلية.
