@@ -1,9 +1,9 @@
 # الوثيقة المرجعية الموحّدة للمصطلحات ومنطق العمل وبروتوكول التكامل — بُنيان (BUNYAN)
 
 > [!IMPORTANT]
-> **القرار المعماري المعتمد بتاريخ 2026-12-16:** خريطة قاعدة بيانات بُنيان تتكوّن من **28 جدولًا علائقيًا** موزعة على أربع مجموعات. تعتمد الفروع الثلاثة `database` و`backend` و`frontend` المسميات والقواعد أدناه. تلغي هذه النسخة أي تسمية أو عدد جداول أو سياسة تسجيل متعارضة في النسخ السابقة. **Laravel 13 Migrations هي المصدر التنفيذي الوحيد للمخطط**، وملفات PostgreSQL SQL مرجع مطابق لها، وFlutter يتعامل مع البيانات عبر Laravel API فقط.
+> **القرار المعماري المعتمد — مراجعة 2026-12-22 (R2):** خريطة قاعدة بيانات بُنيان تتكوّن من **28 جدولًا علائقيًا** موزعة على أربع مجموعات. تعتمد الفروع الثلاثة `database` و`backend` و`frontend` المسميات والقواعد أدناه. تلغي هذه النسخة أي تسمية أو عدد جداول أو سياسة تسجيل متعارضة في النسخ السابقة. **Laravel 13 Migrations هي المصدر التنفيذي الوحيد للمخطط**، وملفات PostgreSQL SQL مرجع مطابق لها، وFlutter يتعامل مع البيانات عبر Laravel API فقط.
 >
-> **مرجع تفاصيل الأعمدة الأساسي:** مخطط الـ28 جدولًا في `database/docs/DATABASE_SCHEMA_PLAN.md` على فرع `database`، مع أولوية التعديلات الصريحة في هذه الوثيقة. يجب مزامنة `main/docs/DATABASE_SCHEMA_PLAN.md` مع هذا القرار قبل اعتماد دمج المخطط؛ فهو قد يحتوي على تصميم أقدم. لا يجوز اعتبار وثيقة قديمة متعارضة مرجعًا حاكمًا.
+> **مرجع تفاصيل الأعمدة:** [DATABASE_SCHEMA_PLAN.md](./DATABASE_SCHEMA_PLAN.md) و[API_CONTRACT_V1.md](./API_CONTRACT_V1.md)، بنسخ متطابقة في الفروع. توثق هذه المراجعة توسيع المشاريع وطلب الخدمة الموروث الموقع وسجل الإدارة؛ التنفيذ لم يُحدّث بعد. لا يجوز اعتبار وثيقة قديمة متعارضة مرجعًا حاكمًا.
 
 ## 1. نطاق النظام: 28 جدولًا بالضبط
 
@@ -65,23 +65,23 @@
 ## 3. إدارة المستخدمين والتسجيل والتوثيق
 
 - `users.user_id` هو المفتاح الأساسي الرقمي؛ جميع العلاقات التي تشير إلى المستخدم تستخدم `users(user_id)`، بما فيها `pro_profiles.user_id` و`projects.owner_id` و`admin_records.admin_user_id`.
-- `system_role` محصور بقاعدة `CHECK` في: `admin`، `owner`، `provider`.
+- `system_role` قيمة مفردة NOT NULL محصورة بـ `CHECK` في `admin`، `owner`، `provider`. **كل حساب يمتلك دورًا واحدًا فقط؛ لا تبديل للأدوار من واجهة المستخدم ولا Multi-Capability؛ Trigger يمنع تغيير الدور لحساب التطبيق حتى دون ملف مهني.** لا جدول `owners`؛ المالك داخل `users`. حساب المدير يُنشأ بإجراء إداري محمي، والمدير الأول بإجراء تأسيس موثق؛ لا يقبل التسجيل العام `admin`.
 - `account_status` محصور بقاعدة `CHECK` في: `active`، `pending_approval`، `suspended`، `rejected`. لا تستخدم القيمة المختصرة `pending`.
 - **المالك:** يسجل بدور `owner` ويصبح `active` مباشرة؛ يستطيع إنشاء مشاريع وطلبات خدمة. متطلبات الهوية أو الوثائق اللازمة لتوقيع عقد تُتحقق عند مرحلة التعاقد، دون منع التسجيل أو التصفح.
 - **المهني:** يسجل بدور `provider` وحالة `pending_approval`، ويمكنه إنشاء `pro_profiles` واستكمال بياناته ورفع وثائق التحقق أثناء انتظار الموافقة. لا يجوز أن يمنعه Trigger من حفظ الملف وهو قيد المراجعة.
 - حالات التحقق المهني `pro_profiles.verification_status`: `draft`، `pending_review`، `needs_completion`، `verified`. لا يظهر المهني في الدليل المعتمد ولا يرسل عروضًا إلا بعد اعتماد الإدارة.
-- **عند الاعتماد:** تُحدَّث حالة المستخدم إلى `active`، وحالة الملف إلى `verified`، وتُفعَّل `can_submit_bids` (إذا أُدرج العمود في Migration المعتمد)، ويُسجل القرار في `admin_records` داخل Transaction واحدة. إذا لم يوجد العمود `can_submit_bids` في المخطط النهائي فيجب إضافته عبر Migration متفق عليها أو اشتقاق الإذن من حالتي الحساب والتحقق؛ لا تفترض الواجهات وجود عمود غير مُنشأ.
+- **عند الاعتماد:** تُحدَّث حالة المستخدم إلى `active`، وحالة الملف إلى `verified`، وتُفعَّل `can_submit_bids = true` (حقل معتمد افتراضيه false)، ويُسجل القرار في `admin_records` داخل Transaction واحدة. إذا لم يوجد العمود في التنفيذ الحالي يُضاف بالترحيل الآمن.
 - **عند التعليق أو الرفض:** يُحظر إرسال عروض جديدة مع حفظ السجلات التعاقدية السابقة. يجب التحقق من الصلاحية على الخادم، وليس بالاعتماد على إخفاء الزر في Flutter فقط.
 - يُسمح بمصادقة Google عند دعمها مع ضمان وجود طريقة مصادقة صالحة (كلمة مرور مجزأة أو `google_id`) والتحقق من صحة الهاتف والبريد.
 
 ### قاعدة الصلاحية قبل إرسال العرض
 
-لا يقبل `POST /api/v1/offers` (أو المسار المكافئ بعد توحيد API) عرضًا من مهني إلا إذا:
+لا يقبل `POST /api/v1/service-requests/{id}/offers` عرضًا من مهني إلا إذا:
 1. `users.system_role = 'provider'`.
 2. `users.account_status = 'active'`.
 3. `pro_profiles.verification_status = 'verified'`.
 4. تتطابق هوية المرسل مع `pro_profiles.user_id`.
-5. تتوافر شروط الطلب وتخصص المهني وصلاحياته الأخرى.
+5. `pro_profiles.can_submit_bids = true` وتتحقق مطابقة الخدمة والتغطية ووجهة الطلب وحالته ونسخة نطاقه.
 
 ## 4. المحافظات والمديريات: علاقة إلزامية متكاملة
 
@@ -90,7 +90,8 @@
 - `governorates(id VARCHAR(50) PRIMARY KEY, name_ar, sort_order)`.
 - `directorates(id VARCHAR(50) PRIMARY KEY, governorate_id VARCHAR(50) NOT NULL REFERENCES governorates(id) ON DELETE RESTRICT, name_ar, sort_order)`.
 - يضاف `UNIQUE(id, governorate_id)` إلى `directorates` لتمكين المفتاح الأجنبي المركب.
-- في `projects` و`service_requests`: `governorate_id` إلزامي و`directorate_id` إلزامي، مع `FOREIGN KEY (directorate_id, governorate_id) REFERENCES directorates(id, governorate_id) ON DELETE RESTRICT`. لا يكفي مفتاح أجنبي منفصل للمديرية وحدها، لأنه لا يمنع إرسال زوج غير متطابق.
+- في `projects` فقط: `governorate_id` إلزامي و`directorate_id` إلزامي، مع `FOREIGN KEY (directorate_id, governorate_id) REFERENCES directorates(id, governorate_id) ON DELETE RESTRICT`. لا يكفي مفتاح أجنبي منفصل للمديرية وحدها، لأنه لا يمنع إرسال زوج غير متطابق.
+- `service_requests` يرث الموقع عبر `project_id` ولا يخزن `governorate_id` أو `directorate_id` أو `address_note`؛ يعرض API موقع المشروع ضمن كائن `location` للقراءة فقط.
 - في `pro_service_areas`: `governorate_id` إلزامي؛ إذا كانت `covers_entire_governorate = true` يجب أن تكون `directorate_id IS NULL`، وإذا كانت `false` يجب تحديد مديرية صحيحة تابعة للمحافظة نفسها. يُفرض ذلك بقيد `CHECK` وبـFK مركب للمديرية عند وجودها.
 - **Flutter:** حقل المديرية معطّل حتى اختيار المحافظة؛ عند تغيير المحافظة تُمسح المديرية المختارة وتُحمّل مديريات المحافظة الجديدة فقط. لا يرسل التطبيق معرّف مديرية من محافظة أخرى.
 - **Laravel:** التحقق من `governorate_id` أولًا، ثم `directorate_id` وفق المحافظة المختارة؛ يُعاد خطأ تحقق `422` إذا كانت المديرية غير تابعة للمحافظة، حتى لو تجاوز العميل قيود الواجهة.
@@ -102,8 +103,9 @@
 
 - `pro_profiles.user_id → users.user_id` مع `UNIQUE(pro_profiles.user_id)`.
 - `projects.owner_id → users.user_id`؛ المستخدم المالك يمكنه إنشاء عدة مشاريع.
-- `service_requests.project_id → projects.id`، و`service_requests.owner_id → users.user_id`؛ يجب التحقق من أن مالك الطلب هو مالك المشروع.
-- `service_requests.target_pro_id → pro_profiles.id` عند الطلب المباشر.
+- `projects` يضيف `description`, `project_type` (small, medium, residential_complex, villa, other), `address_note`؛ الحالات active/completed/archived.
+- `service_requests` يحتفظ بـ`project_id, owner_id, category_id, service_id` ويضيف `title`، ويزيل حقول الموقع المستقلة. `UNIQUE(projects.id,owner_id)` + FK `(project_id, owner_id)`؛ `UNIQUE(services.id,category_id)` + FK `(service_id,category_id)`؛ يُستنتج المالك من المصادقة.
+- `service_requests.target_pro_id → pro_profiles.id`؛ direct يتطلب هدفًا وpublished يتطلب NULL. الانتقال direct → published يحافظ على الطلب والعروض ويصفّر الهدف.
 - `offers.service_request_id → service_requests.id` و`offers.pro_profile_id → pro_profiles.id`.
 - `contracts.offer_id → offers.id` مع `UNIQUE(contracts.offer_id)`؛ لا يقبل الطلب أكثر من عرض معتمد فعّال واحد وفق منطق المعاملة.
 - `reviews.contract_id → contracts.id` مع `UNIQUE(reviews.contract_id)`، والتقييم بين 1 و5.
@@ -123,37 +125,23 @@
 1. منع `UPDATE` و`DELETE` على `admin_records` و`contract_events` و`request_scope_updates` عبر `RAISE EXCEPTION`. ويُراعى أن صلاحيات مالك قاعدة البيانات/المشرف الأعلى ليست ضمانًا ضد العبث الإداري؛ تُضبط صلاحيات قاعدة البيانات والنسخ الاحتياطية والتدقيق كذلك.
 2. بعد إدراج تقييم جديد في `reviews`، إعادة حساب `pro_profiles.avg_rating` و`reviews_count`، مع مراعاة التزامن ومنع تضارب التحديثات. إذا سُمحت تعديلات التقييم مستقبلًا فيجب توسيع المشغل ليغطيها.
 3. عند زيادة `service_requests.scope_version`، تتحول عروض `offers` ذات الحالة `sent` إلى `needs_reconfirmation`؛ لا يغير المشغل العروض المقبولة أو المغلقة دون قاعدة عمل صريحة.
-4. توثيق اعتماد المهني وتعليقه وقرارات الإدارة في `admin_records` مع عدم حذف السجل التاريخي.
+4. توثيق اعتماد المهني وتعليقه وقرارات الإدارة في `admin_records` مع `id, admin_user_id, action_type, target_type, target_id, notes, old_values, new_values, created_at`. تحقق من المدير النشط والهدف وملاءمة الإجراء؛ البيانات المنتقاة لا تحوي أسرارًا؛ القرار والسجل في معاملة واحدة؛ منع UPDATE/DELETE/TRUNCATE لحساب التطبيق.
 
 ### الفهارس المركبة الإلزامية
 
 - `idx_pro_profiles_directory` على `pro_profiles (verification_status, category_id, avg_rating DESC, completed_projects_count DESC)`.
 - `idx_pro_service_areas_lookup` على `pro_service_areas (governorate_id, directorate_id, covers_entire_governorate, pro_profile_id)`.
-- `idx_service_requests_matching` على `service_requests (visibility, status, category_id, service_id, governorate_id, directorate_id)`.
+- `idx_service_requests_matching` على `service_requests (visibility, status, category_id, service_id, project_id)`؛ `idx_projects_location_lookup` على `projects (governorate_id, directorate_id, id)` لدعم JOIN.
 - `idx_offers_request` على `offers (service_request_id, status)`.
 - `idx_contract_stages_order` على `contract_stages (contract_id, sort_order)`.
 
 ## 7. عقد API بين Laravel وFlutter
 
-يُحافظ على الغلاف الموحد للاستجابات:
-
-```json
-{
-  "success": true,
-  "message": "تمت العملية بنجاح.",
-  "data": {},
-  "meta": null
-}
-```
-
-وعند خطأ التحقق تُعاد `422` مع `success: false` و`error_code` و`errors`.
-
-- يرسل Flutter معرّفات `governorate_id` و`directorate_id` النصية، ويتلقى قائمة المديريات بعد تحديد المحافظة.
-- يقدّم Laravel الـResources بمسميات موحّدة مع قاعدة البيانات أو بتعيين واضح موثق في API؛ لا تُستخدم أسماء جداول قديمة داخل عقد API الجديد.
-- يربط Flutter حالة الملف المهني `ProProfileState` بقيم `pro_profiles.verification_status` وحالة الحساب `users.account_status`، ولا يتيح عرض السعر للمهني غير المعتمد.
-- يدعم الـAPI إنشاء المشروع والطلب والعرض والعقد والتوقيع ومراحل التنفيذ والتقييم والنزاع، ولا تُحذف وظائف التوقيعات أو سجل أحداث العقد أو سجل تحديثات النطاق.
-- لا تُرسل مسارات وثائق الهوية والعقود الخاصة كروابط عامة؛ تُدار صلاحيات الوصول والتحميل على الخادم.
-- أي تغيير كاسر لعقد API يُنسَّق بين Backend وFrontend مع اختبارات توافق قبل الدمج.
+المرجع الموحّد: [API_CONTRACT_V1.md](./API_CONTRACT_V1.md). Prefix `/api/v1`، مفاتيح snake_case، جميع معرفات JSON نصوص، مبالغ عشرية نصوص، توقيت UTC ISO 8601، نجاح `{success,message,data,meta}`، خطأ `{success,message,code,errors}` (errors دائمًا كائن؛ code ثابت uppercase). تُرحّل صيغة error_code القديمة بالتنسيق بين الفريقين، لا غلافان دائمًا. تستخدم الشاشات data.user وpro_profile وpermissions المعادة من الخادم؛ لا يُستعمل role أو provider_id أو profile القديم بدل الحقول المعتمدة.
+- الموقع يُرسل عند المشروع أو إعداد منطقة التغطية، لا عند طلب الخدمة؛ موقع الطلب قراءة فقط.
+- `owner_id` و`status` وأذونات العرض تأتي من الخادم لا من العميل؛ Policies لكل سجل.
+- private storage للملفات الحساسة، ولا تعرض الموارد العامة المسارات الداخلية أو الوثائق.
+- المسارات المستهدفة في العقد ليست إثباتًا على تنفيذها؛ التغييرات الكاسرة لها اختبارات مشتركة.
 
 ## 8. مصدر الحقيقة التنفيذي وخطة ترحيل الفروع
 
@@ -189,4 +177,4 @@
 
 ---
 
-> **حالة التنفيذ:** هذه الوثيقة تسجل **القرارات المعتمدة**، ولا تعني أن Migrations أو ملفات SQL أو Flutter قد عُدلت أو اختُبرت بالفعل. تُفتح مهام/PRs منفصلة للتنفيذ، ويُحدّث `main/docs/DATABASE_SCHEMA_PLAN.md` ليعكس هذه القرارات قبل اعتماد اكتمال التوحيد.
+> **حالة التنفيذ:** هذه وثيقة تصميم R2؛ لا تعني أن Migrations أو SQL أو Flutter أو API قد عُدلت أو اختُبرت بالفعل. يُنفذ كل عضو مهامه على فرعه وفق [خطة التنفيذ](./BACKEND_LARAVEL_ROADMAP.md) وتُراجع PRs قبل الدمج. التوصيات التي تغيّر النطاق موثقة منفصلة في [ARCHITECTURE_REVIEW_R2.md](./ARCHITECTURE_REVIEW_R2.md).
