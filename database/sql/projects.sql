@@ -26,7 +26,7 @@ CREATE TABLE public.projects (
 
     address_note TEXT,
 
-    status TEXT NOT NULL DEFAULT 'active'
+    status VARCHAR(20) NOT NULL DEFAULT 'active'
         CHECK (status IN (
             'active',
             'completed',
