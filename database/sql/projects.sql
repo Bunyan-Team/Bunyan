@@ -46,5 +46,5 @@ CREATE TABLE public.projects (
         ON DELETE RESTRICT
 );
 
-CREATE INDEX idx_projects_location_owner
-ON public.projects (governorate_id, directorate_id, owner_id);
+CREATE INDEX idx_projects_location_lookup
+ON public.projects (governorate_id, directorate_id, id);
