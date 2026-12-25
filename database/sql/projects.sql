@@ -5,13 +5,26 @@ CREATE TABLE public.projects (
         REFERENCES public.users(user_id)
         ON DELETE RESTRICT,
 
-    title TEXT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+
+    description TEXT,
+
+    project_type VARCHAR(30) NOT NULL
+        CHECK (project_type IN (
+            'small',
+            'medium',
+            'residential_complex',
+            'villa',
+            'other'
+        )),
 
     governorate_id VARCHAR(50) NOT NULL
         REFERENCES public.governorates(id)
         ON DELETE RESTRICT,
 
     directorate_id VARCHAR(50) NOT NULL,
+
+    address_note TEXT,
 
     status TEXT NOT NULL DEFAULT 'active'
         CHECK (status IN (
@@ -24,8 +37,14 @@ CREATE TABLE public.projects (
 
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
+    CONSTRAINT projects_id_owner_unique
+        UNIQUE (id, owner_id),
+
     CONSTRAINT projects_directorate_governorate_fk
         FOREIGN KEY (directorate_id, governorate_id)
         REFERENCES public.directorates(id, governorate_id)
         ON DELETE RESTRICT
 );
+
+CREATE INDEX idx_projects_location_owner
+ON public.projects (governorate_id, directorate_id, owner_id);

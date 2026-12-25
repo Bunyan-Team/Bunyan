@@ -10,5 +10,8 @@ CREATE TABLE public.services (
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
 
     CONSTRAINT services_category_title_unique
-        UNIQUE (category_id, title_ar)
+        UNIQUE (category_id, title_ar),
+
+    CONSTRAINT services_id_category_unique
+        UNIQUE (id, category_id)
 );

@@ -11,11 +11,16 @@ CREATE TABLE public.pro_profiles (
         REFERENCES public.categories(id)
         ON DELETE RESTRICT,
 
-    business_phone VARCHAR(25),
+    business_phone VARCHAR(25)
+        CHECK (business_phone ~ '^\+[1-9][0-9]{1,14}$'),
 
     headquarters_text TEXT,
 
-    founded_year INTEGER,
+    founded_year INTEGER
+        CHECK (
+            founded_year >= 1900
+            AND founded_year <= EXTRACT(YEAR FROM CURRENT_DATE)
+        ),
 
     years_experience INTEGER NOT NULL
         CHECK (years_experience >= 0),
