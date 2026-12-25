@@ -1,4 +1,4 @@
-CREATE FUNCTION public.check_admin_record_target()
+CREATE OR REPLACE FUNCTION public.check_admin_record_target()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
@@ -7,22 +7,65 @@ DECLARE
     target_key TEXT;
     target_exists BOOLEAN;
 BEGIN
+    IF
+        (
+            NEW.action_type IN (
+                'provider_approval',
+                'provider_rejection',
+                'request_completion'
+            )
+            AND NEW.target_type <> 'pro_profile'
+        )
+        OR
+        (
+            NEW.action_type IN (
+                'user_suspension',
+                'user_reactivation',
+                'admin_creation'
+            )
+            AND NEW.target_type <> 'user'
+        )
+        OR
+        (
+            NEW.action_type = 'project_review'
+            AND NEW.target_type <> 'project'
+        )
+        OR
+        (
+            NEW.action_type = 'contract_audit'
+            AND NEW.target_type <> 'contract'
+        )
+        OR
+        (
+            NEW.action_type = 'dispute_resolution'
+            AND NEW.target_type <> 'dispute'
+        )
+    THEN
+        RAISE EXCEPTION 'Admin action does not match target type'
+            USING ERRCODE = '23514';
+    END IF;
+
     CASE NEW.target_type
         WHEN 'user' THEN
             target_table := 'users';
             target_key := 'user_id';
+
         WHEN 'pro_profile' THEN
             target_table := 'pro_profiles';
             target_key := 'id';
+
         WHEN 'project' THEN
             target_table := 'projects';
             target_key := 'id';
+
         WHEN 'contract' THEN
             target_table := 'contracts';
             target_key := 'id';
+
         WHEN 'dispute' THEN
             target_table := 'disputes';
             target_key := 'id';
+
         ELSE
             RAISE EXCEPTION 'Unsupported admin record target type'
                 USING ERRCODE = '23514';
@@ -49,6 +92,9 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+DROP TRIGGER IF EXISTS trg_admin_records_check_target
+ON public.admin_records;
 
 CREATE TRIGGER trg_admin_records_check_target
 BEFORE INSERT
