@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/models/directory_pro_profile.dart';
 import '../../domain/models/price_offer.dart';
+import '../../domain/models/project_contract.dart';
 import '../../domain/models/service_request.dart';
 import 'pro_directory_repository.dart';
 
@@ -444,15 +445,278 @@ class ServiceRequestsRepository extends ChangeNotifier {
     final nextStages = Map<String, ProLeadStage>.from(current.proStages)
       ..[target.proId] = ProLeadStage.won;
 
+    // إنشاء وثيقة العقد آلياً مرة واحدة فقط (Idempotent 1-to-1)
+    final templateFile = (target.proContractTemplateName?.trim().isNotEmpty ??
+            false)
+        ? target.proContractTemplateName!.trim()
+        : 'صيغة_العقد_العامة_بنيان.pdf';
+    final createdContract = current.contract ??
+        ProjectContract(
+          contractId: 'con_${requestId}_${target.id}',
+          contractNumber: 'CON-2026-${100 + idx + 1}',
+          requestId: current.id,
+          offerId: target.id,
+          status: ContractStatus.pendingBothSignatures,
+          proTemplateFileName: templateFile,
+          events: <ContractAuditEvent>[
+            ContractAuditEvent(
+              id: 'ev_${requestId}_created',
+              title:
+                  'تم إنشاء وثيقة العقد تلقائياً من عرض السعر المقبول (${target.code})',
+              actorName: current.ownerName,
+              createdAt: now,
+            ),
+          ],
+          createdAt: now,
+          updatedAt: now,
+        );
+
     _requests[idx] = current.copyWith(
       status: ServiceRequestStatus.offerAccepted,
       offers: updatedOffers,
       messages: [...current.messages, acceptMsg],
       proStages: nextStages,
+      contract: createdContract,
     );
     _saveToDisk();
     notifyListeners();
     return true;
+  }
+
+  /// ضمان وجود كائن عقد مرتبط بأي طلب وصل إلى حالة `offerAccepted` (حماية بيانات سابقة).
+  ProjectContract? ensureContractForAcceptedRequest(String requestId) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    if (current.contract != null) return current.contract;
+    final accepted = current.acceptedOffer;
+    if (accepted == null) return null;
+
+    final now = DateTime.now();
+    final templateFile = (accepted.proContractTemplateName?.trim().isNotEmpty ??
+            false)
+        ? accepted.proContractTemplateName!.trim()
+        : 'صيغة_العقد_العامة_بنيان.pdf';
+    final contract = ProjectContract(
+      contractId: 'con_${requestId}_${accepted.id}',
+      contractNumber: 'CON-2026-${100 + idx + 1}',
+      requestId: current.id,
+      offerId: accepted.id,
+      status: ContractStatus.pendingBothSignatures,
+      proTemplateFileName: templateFile,
+      events: <ContractAuditEvent>[
+        ContractAuditEvent(
+          id: 'ev_${requestId}_created',
+          title:
+              'تم إنشاء وثيقة العقد تلقائياً من عرض السعر المقبول (${accepted.code})',
+          actorName: current.ownerName,
+          createdAt: now,
+        ),
+      ],
+      createdAt: now,
+      updatedAt: now,
+    );
+    _requests[idx] = current.copyWith(contract: contract);
+    _saveToDisk();
+    notifyListeners();
+    return contract;
+  }
+
+  /// تسجيل حدث اطلاع الطرف على وثيقة العقد مرة واحدة لكل دور في `Activity Stream`.
+  void recordContractViewed({
+    required String requestId,
+    required String viewerName,
+    required bool asPro,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return;
+    final current = _requests[idx];
+    final contract = current.contract;
+    if (contract == null) return;
+
+    final eventId = 'ev_${contract.contractId}_viewed_${asPro ? 'pro' : 'owner'}';
+    if (contract.events.any((e) => e.id == eventId)) return;
+
+    final roleLabel = asPro ? 'مقدّم الخدمة' : 'صاحب المشروع';
+    final now = DateTime.now();
+    final nextEvents = <ContractAuditEvent>[
+      ...contract.events,
+      ContractAuditEvent(
+        id: eventId,
+        title: 'اطّلع $roleLabel على وثيقة العقد والمرفقات',
+        actorName: viewerName,
+        createdAt: now,
+      ),
+    ];
+    _requests[idx] = current.copyWith(
+      contract: contract.copyWith(events: nextEvents, updatedAt: now),
+    );
+    _saveToDisk();
+    notifyListeners();
+  }
+
+  /// توقيع العقد إلكترونياً باللمس أو النص مع حماية `Idempotency` وتوليد البصمة والمراحل تلقائياً.
+  ProjectContract? signContract({
+    required String requestId,
+    required bool asPro,
+    required String signerName,
+    String? ownerIdentityNumber,
+    required ContractSignatureMode mode,
+    required List<List<SignaturePoint>> strokes,
+    required String typedText,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract ?? ensureContractForAcceptedRequest(requestId);
+    final accepted = current.acceptedOffer;
+    if (contract == null || accepted == null) return null;
+
+    // حماية تكرار التوقيع عند ضعف الشبكة (Idempotent)
+    if (asPro && contract.isSignedByProvider) return contract;
+    if (!asPro && contract.isSignedByOwner) return contract;
+    if (contract.status != ContractStatus.pendingBothSignatures &&
+        contract.status != ContractStatus.awaitingCounterpartySignature) {
+      return contract;
+    }
+
+    final now = DateTime.now();
+    final cleanId = ownerIdentityNumber?.trim();
+    final effectiveOwnerId = (!asPro && (cleanId?.isNotEmpty ?? false))
+        ? cleanId
+        : contract.ownerIdentityNumber;
+
+    final sig = ContractSignatureData(
+      signerRole: asPro ? 'provider' : 'owner',
+      signerName: signerName.trim().isNotEmpty
+          ? signerName.trim()
+          : (asPro ? accepted.proName : current.ownerName),
+      identityNumber: asPro ? null : effectiveOwnerId,
+      mode: mode,
+      strokes: strokes,
+      typedText: typedText.trim(),
+      agreedTerms: true,
+      signedAt: now,
+    );
+
+    final roleTitle = asPro ? 'مقدّم الخدمة' : 'صاحب المشروع';
+    final nextEvents = <ContractAuditEvent>[
+      ...contract.events,
+      ContractAuditEvent(
+        id: 'ev_${contract.contractId}_signed_${sig.signerRole}',
+        title: 'تم توقيع العقد إلكترونياً من قِبل $roleTitle',
+        actorName: sig.signerName,
+        createdAt: now,
+      ),
+    ];
+
+    var updatedContract = contract.copyWith(
+      ownerIdentityNumber: effectiveOwnerId,
+      ownerSignature: asPro ? contract.ownerSignature : sig,
+      providerSignature: asPro ? sig : contract.providerSignature,
+      events: nextEvents,
+      updatedAt: now,
+    );
+
+    final nowBothSigned = updatedContract.hasBothSignatures;
+    final RequestMessage noticeMsg;
+
+    if (nowBothSigned) {
+      final generatedStages = <ProjectStageRecord>[
+        for (var i = 0; i < accepted.milestones.length; i++)
+          ProjectStageRecord(
+            stageId: 'stg_${updatedContract.contractId}_${i + 1}',
+            sequenceNo: i + 1,
+            name: accepted.milestones[i].title,
+            percentage: accepted.milestones[i].percentage,
+            amount: accepted.totalAmount *
+                (accepted.milestones[i].percentage / 100.0),
+            estimatedDays: accepted.milestones[i].estimatedDays,
+            progress: 0,
+            status: i == 0
+                ? ProjectStageStatus.inProgress
+                : ProjectStageStatus.pending,
+          ),
+      ];
+
+      final canonical = [
+        updatedContract.contractId,
+        updatedContract.contractNumber,
+        accepted.id,
+        accepted.scopeVersionAtSubmit.toString(),
+        accepted.currency.name,
+        accepted.totalAmount.toStringAsFixed(2),
+        generatedStages.map((s) => '${s.sequenceNo}:${s.name}:${s.percentage}').join('|'),
+        updatedContract.ownerSignature!.signedAt.toIso8601String(),
+        updatedContract.providerSignature!.signedAt.toIso8601String(),
+      ].join('::');
+
+      final digest = computeContractSha256(canonical);
+      final pdfName = 'Signed_${updatedContract.contractNumber}.pdf';
+
+      updatedContract = updatedContract.copyWith(
+        status: ContractStatus.active,
+        startDate: now,
+        endDate: now.add(Duration(days: accepted.durationDays)),
+        mergedPdfFileName: pdfName,
+        documentSha256: digest,
+        stages: generatedStages,
+        events: <ContractAuditEvent>[
+          ...updatedContract.events,
+          ContractAuditEvent(
+            id: 'ev_${updatedContract.contractId}_activated',
+            title:
+                'اكتمل توقيع الطرفين وتفعّل العقد رسمياً وتولّدت مراحل التنفيذ (${generatedStages.length} مراحل)',
+            actorName: 'نظام بُنيان',
+            createdAt: now,
+          ),
+        ],
+        updatedAt: now,
+      );
+
+      noticeMsg = RequestMessage(
+        id: 'msg_${requestId}_con_active_${current.messages.length + 1}',
+        senderEmail: asPro ? accepted.proName : current.ownerEmail,
+        senderName: sig.signerName,
+        isFromPro: asPro,
+        text:
+            'اكتمل التوقيع المزدوج على العقد (${updatedContract.contractNumber}) وأصبح نشطاً — تم توليد ${generatedStages.length} مراحل تنفيذية.',
+        createdAt: now,
+        offerId: accepted.id,
+        isSystemScopeNotice: true,
+        isReadByOwner: !asPro,
+        isReadByPro: asPro,
+        proParticipantId: accepted.proId,
+        proParticipantName: accepted.proName,
+      );
+    } else {
+      updatedContract = updatedContract.copyWith(
+        status: ContractStatus.awaitingCounterpartySignature,
+      );
+      noticeMsg = RequestMessage(
+        id: 'msg_${requestId}_con_sign_${current.messages.length + 1}',
+        senderEmail: asPro ? accepted.proName : current.ownerEmail,
+        senderName: sig.signerName,
+        isFromPro: asPro,
+        text:
+            'وقّع $roleTitle (${sig.signerName}) على العقد (${updatedContract.contractNumber}) — بانتظار توقيع الطرف الثاني لتفعيله.',
+        createdAt: now,
+        offerId: accepted.id,
+        isSystemScopeNotice: true,
+        isReadByOwner: !asPro,
+        isReadByPro: asPro,
+        proParticipantId: accepted.proId,
+        proParticipantName: accepted.proName,
+      );
+    }
+
+    _requests[idx] = current.copyWith(
+      contract: updatedContract,
+      messages: [...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return updatedContract;
   }
 
   /// اعتذار المالك أو رفض عرض معيّن مع توضيح السبب في سلسلة المهني المعني (`L18`).

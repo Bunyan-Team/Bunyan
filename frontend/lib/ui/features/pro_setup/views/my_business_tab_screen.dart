@@ -7,6 +7,7 @@ import '../../../../data/repositories/yemen_locations_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/price_offer.dart';
 import '../../../../domain/models/pro_profile_draft.dart';
+import '../../../../domain/models/project_contract.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
@@ -1312,6 +1313,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
               child: _IncomingLeadCard(
                 request: acceptedProjects[i],
                 activeProId: activePro?.id,
+                keyPrefix: 'pro_project_card_',
                 onTap: () => _openLeadThread(
                   context,
                   acceptedProjects[i],
@@ -1482,11 +1484,13 @@ class _IncomingLeadCard extends StatelessWidget {
     required this.request,
     required this.onTap,
     this.activeProId,
+    this.keyPrefix = 'pro_lead_card_',
   });
 
   final ServiceRequest request;
   final VoidCallback onTap;
   final String? activeProId;
+  final String keyPrefix;
 
   @override
   Widget build(BuildContext context) {
@@ -1510,9 +1514,16 @@ class _IncomingLeadCard extends StatelessWidget {
       statusLabel = 'مؤرشفة';
       statusDotColor = BunyanColors.inkHint;
     } else if (isAccepted) {
+      final con = request.contract;
       stripeColor = BunyanColors.proEmerald;
-      statusLabel = 'مقبول';
-      statusDotColor = BunyanColors.proEmerald;
+      statusLabel = con == null
+          ? 'مقبول'
+          : (con.status == ContractStatus.active
+              ? 'عقد نشط'
+              : (con.isSignedByProvider ? 'بانتظار المالك' : 'توقيع العقد'));
+      statusDotColor = con?.status == ContractStatus.active
+          ? BunyanColors.proEmerald
+          : (con == null ? BunyanColors.proEmerald : BunyanColors.proAmber);
     } else if (proOffer?.status == PriceOfferStatus.draft) {
       stripeColor = BunyanColors.inkHint;
       statusLabel = 'مسودة عرض';
@@ -1541,7 +1552,7 @@ class _IncomingLeadCard extends StatelessWidget {
         : request.description;
 
     return HouzzStripeTile(
-      tileKey: ValueKey<String>('pro_lead_card_${request.id}'),
+      tileKey: ValueKey<String>('$keyPrefix${request.id}'),
       stripeColor: stripeColor,
       onTap: onTap,
       child: Row(

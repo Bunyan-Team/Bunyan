@@ -4,6 +4,7 @@ import 'package:bunyan_app/app.dart';
 import 'package:bunyan_app/data/repositories/pro_directory_repository.dart';
 import 'package:bunyan_app/data/repositories/service_requests_repository.dart';
 import 'package:bunyan_app/domain/models/price_offer.dart';
+import 'package:bunyan_app/domain/models/project_contract.dart';
 import 'package:bunyan_app/domain/models/service_request.dart';
 import 'package:bunyan_app/ui/features/auth/view_models/auth_session_controller.dart';
 import 'package:flutter/material.dart';
@@ -2146,6 +2147,249 @@ void main() {
       expect(declinedOffer.status, PriceOfferStatus.declined);
       expect(declinedOffer.declineReason, 'السعر فوق الميزانية');
       expect(find.text('سبب الرفض: السعر فوق الميزانية'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Batch 2 Houzz Pro Contract & Dual E-Signature E2E on 360x640',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final session = AuthSessionController()
+        ..completeSignIn(email: 'mimar@bunyan.ye');
+      final activePro =
+          session.resolveActiveProProfile(const ProDirectoryRepository())!;
+      final requestsRepo = ServiceRequestsRepository();
+      requestsRepo.seedDemoLeadsForPro(activePro);
+
+      final req = requestsRepo.incomingRequestsForPro(activePro).first;
+
+      // 1. تقديم عرض سعر بمرحلتين من المهني ثم قبوله من المالك
+      final offer = requestsRepo.submitOrUpdateOffer(
+        requestId: req.id,
+        pro: activePro,
+        proContractTemplateName: 'صيغة_عقد_معمار_اليمن_2026.pdf',
+        currency: OfferCurrency.sar,
+        coverageType: OfferCoverageType.designAndSupervision,
+        pricingMode: OfferPricingMode.lumpSum,
+        lumpSumAmount: 10000,
+        lineItems: const <OfferLineItem>[],
+        includedScope: 'تصميم مخططات معمارية وإنشائية مع إشراف ميداني.',
+        excludedScope: 'رسوم التراخيص البلدية.',
+        durationDays: 20,
+        milestones: const <OfferMilestone>[
+          OfferMilestone(
+            id: 'm1',
+            title: 'المسودة المعمارية والواجهات',
+            percentage: 40,
+            estimatedDays: 8,
+          ),
+          OfferMilestone(
+            id: 'm2',
+            title: 'المخططات الإنشائية النهائية',
+            percentage: 60,
+            estimatedDays: 12,
+          ),
+        ],
+        senderEmail: 'mimar@bunyan.ye',
+      );
+
+      // المالك يقبل العرض من شاشة مقارنة العروض
+      session.completeSignIn(
+        email: req.ownerEmail,
+        fullName: req.ownerName,
+        proState: ProProfileState.none,
+      );
+
+      await tester.pumpWidget(
+        BunyanApp(
+          sessionController: session,
+          requestsRepository: requestsRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey<String>('owner_request_card_${req.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('open_offers_comparison_header_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      final acceptBtn =
+          find.byKey(ValueKey<String>('comparison_accept_btn_${offer.id}'));
+      await tester.ensureVisible(acceptBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(acceptBtn);
+      await tester.pumpAndSettle();
+
+      final createdContract = requestsRepo.findById(req.id)!.contract;
+      expect(createdContract, isNotNull);
+      expect(createdContract!.status, ContractStatus.pendingBothSignatures);
+
+      // 2. المالك يفتح شاشة العقد، يعاين مرفق PDF، ويوقّع باللمس مع رقم الهوية
+      final openContractFromComp = find.byKey(
+        ValueKey<String>('open_contract_from_comparison_btn_${offer.id}'),
+      );
+      await tester.ensureVisible(openContractFromComp);
+      await tester.pumpAndSettle();
+      await tester.tap(openContractFromComp);
+      await tester.pumpAndSettle();
+
+      expect(find.text('وثيقة عقد اتفاق تنفيذ أعمال'), findsOneWidget);
+
+      final previewPdfBtn =
+          find.byKey(const ValueKey<String>('preview_pro_pdf_btn'));
+      await tester.scrollUntilVisible(
+        previewPdfBtn,
+        240.0,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(previewPdfBtn);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('صيغة الشروط الفنية والضمانات المرفقة من مقدّم الخدمة'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pumpAndSettle();
+
+      final activityCard = find.byKey(
+        const ValueKey<String>('contract_activity_stream_card'),
+      );
+      await tester.scrollUntilVisible(
+        activityCard,
+        260.0,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      expect(activityCard, findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('contract_bottom_sign_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('contract_owner_id_input')),
+        '01010099887',
+      );
+      await tester.drag(
+        find.byKey(const ValueKey<String>('signature_draw_pad')),
+        const Offset(90, 22),
+      );
+      await tester.pumpAndSettle();
+      final agreeTermsCheckbox = find.byKey(
+        const ValueKey<String>('contract_agree_terms_checkbox'),
+      );
+      await tester.ensureVisible(agreeTermsCheckbox);
+      await tester.pumpAndSettle();
+      await tester.tap(agreeTermsCheckbox);
+      await tester.pumpAndSettle();
+      final confirmSignBtn = find.byKey(
+        const ValueKey<String>('contract_confirm_sign_btn'),
+      );
+      await tester.ensureVisible(confirmSignBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(confirmSignBtn);
+      await tester.pumpAndSettle();
+
+      final afterOwnerSign = requestsRepo.findById(req.id)!.contract!;
+      expect(
+        afterOwnerSign.status,
+        ContractStatus.awaitingCounterpartySignature,
+      );
+      expect(afterOwnerSign.isSignedByOwner, isTrue);
+      expect(afterOwnerSign.ownerIdentityNumber, '01010099887');
+
+      // 3. العودة لحساب المهني الفائز وتوقيع العقد بالكتابة النصية -> تفعيل العقد وتوليد المراحل
+      await tester.tap(find.byKey(const ValueKey<String>('contract_back_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('comparison_back_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('thread_back_btn')));
+      await tester.pumpAndSettle();
+
+      session.completeSignIn(email: 'mimar@bunyan.ye');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+      final proLeadCard =
+          find.byKey(ValueKey<String>('pro_lead_card_${req.id}'));
+      await tester.ensureVisible(proLeadCard);
+      await tester.pumpAndSettle();
+      await tester.tap(proLeadCard);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('thread_open_contract_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('contract_bottom_sign_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('sig_mode_typed_btn')),
+      );
+      await tester.pumpAndSettle();
+      final proAgreeTermsCheckbox = find.byKey(
+        const ValueKey<String>('contract_agree_terms_checkbox'),
+      );
+      await tester.ensureVisible(proAgreeTermsCheckbox);
+      await tester.pumpAndSettle();
+      await tester.tap(proAgreeTermsCheckbox);
+      await tester.pumpAndSettle();
+      final proConfirmSignBtn = find.byKey(
+        const ValueKey<String>('contract_confirm_sign_btn'),
+      );
+      await tester.ensureVisible(proConfirmSignBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(proConfirmSignBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('تم توقيع وتفعيل العقد بنجاح!'), findsOneWidget);
+      await tester.tap(find.text('حسناً'));
+      await tester.pumpAndSettle();
+
+      final activeContract = requestsRepo.findById(req.id)!.contract!;
+      expect(activeContract.status, ContractStatus.active);
+      expect(activeContract.isSignedByOwner, isTrue);
+      expect(activeContract.isSignedByProvider, isTrue);
+      expect(activeContract.documentSha256, isNotNull);
+      expect(activeContract.documentSha256!.length, 64);
+      expect(activeContract.stages.length, 2);
+      expect(activeContract.stages.first.status, ProjectStageStatus.inProgress);
+      expect(activeContract.stages.last.status, ProjectStageStatus.pending);
+
+      // التحقق من Idempotency: إعادة محاولة التوقيع لا تكرر المراحل أو الأحداث
+      final eventsBefore = activeContract.events.length;
+      final reSigned = requestsRepo.signContract(
+        requestId: req.id,
+        asPro: true,
+        signerName: activePro.name,
+        mode: ContractSignatureMode.typed,
+        strokes: const [],
+        typedText: activePro.name,
+      )!;
+      expect(reSigned.events.length, eventsBefore);
+      expect(reSigned.stages.length, 2);
     },
   );
 }

@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/price_offer.dart';
+import '../../../../domain/models/project_contract.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
 import '../../auth/view_models/auth_session_controller.dart';
+import 'contract_agreement_screen.dart';
 import 'estimate_composer_screen.dart';
 import 'offer_comparison_screen.dart';
 import 'pro_lead_overview_screen.dart';
@@ -281,6 +283,29 @@ class _RequestDetailsThreadScreenState
           requestId: req.id,
           requestsRepository: widget.requestsRepository,
           isOwnerView: !_actingAsPro,
+          viewerEmail: widget.session.userEmail ?? '',
+          viewerName: _actingAsPro
+              ? (widget.activeProProfile?.name ?? '')
+              : (widget.session.userFullName ?? req.ownerName),
+        ),
+      ),
+    );
+  }
+
+  void _openContractScreen(ServiceRequest req) {
+    FocusScope.of(context).unfocus();
+    final asPro = _actingAsPro;
+    Navigator.of(context).push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (ctx) => ContractAgreementScreen(
+          requestId: req.id,
+          requestsRepository: widget.requestsRepository,
+          asPro: asPro,
+          viewerEmail: widget.session.userEmail ?? '',
+          viewerName: asPro
+              ? (widget.activeProProfile?.name ?? req.acceptedOffer?.proName ?? '')
+              : (widget.session.userFullName ?? req.ownerName),
         ),
       ),
     );
@@ -664,25 +689,47 @@ class _RequestDetailsThreadScreenState
                                 horizontal: 12,
                                 vertical: 9,
                               ),
-                              onTap: () => _openLeadOverview(req),
+                              onTap: () => _openContractScreen(req),
                               child: Row(
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'تم قبول عرضك (${proOffer!.formattedTotal}) — جاهز للعقد.',
+                                      req.contract?.status ==
+                                              ContractStatus.active
+                                          ? 'عقد نشط (${proOffer!.formattedTotal}) — ${req.contract!.stages.length} مراحل.'
+                                          : 'تم قبول عرضك (${proOffer!.formattedTotal}) — جاهز للعقد.',
                                       style: const TextStyle(
-                                        fontSize: 12.6,
+                                        fontSize: 12.4,
                                         fontWeight: FontWeight.w700,
                                         color: BunyanColors.verifiedInk,
                                       ),
                                     ),
                                   ),
-                                  const Text(
-                                    'بطاقة الفرصة',
-                                    style: TextStyle(
-                                      fontSize: 11.8,
-                                      fontWeight: FontWeight.w700,
-                                      color: BunyanColors.proEmerald,
+                                  const SizedBox(width: 8),
+                                  TextButton(
+                                    key: const ValueKey<String>(
+                                      'thread_open_contract_btn',
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: BunyanColors.proEmerald,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () => _openContractScreen(req),
+                                    child: Text(
+                                      req.contract?.status ==
+                                              ContractStatus.active
+                                          ? 'عرض العقد'
+                                          : 'وثيقة العقد',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -767,6 +814,37 @@ class _RequestDetailsThreadScreenState
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                          if (req.status == ServiceRequestStatus.offerAccepted)
+                            FilledButton.icon(
+                              key: const ValueKey<String>(
+                                'thread_open_contract_btn',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: req.contract?.status ==
+                                        ContractStatus.active
+                                    ? BunyanColors.proEmerald
+                                    : BunyanColors.proCharcoal,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 38),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              onPressed: () => _openContractScreen(req),
+                              icon: const Icon(
+                                Icons.description_outlined,
+                                size: 17,
+                              ),
+                              label: Text(
+                                req.contract?.status == ContractStatus.active
+                                    ? 'العقد المعتمد'
+                                    : 'وثيقة العقد والتوقيع',
+                                style: const TextStyle(
+                                  fontSize: 12.4,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           if (visibleOwnerOffers.isNotEmpty)
                             FilledButton.icon(
                               key: const ValueKey<String>(
@@ -969,6 +1047,7 @@ class _RequestDetailsThreadScreenState
                                   _openEstimateComposer(req, linkedOffer),
                               onOwnerOpenComparison: () =>
                                   _openOffersComparison(req),
+                              onOpenContract: () => _openContractScreen(req),
                             ),
                           );
                         }
@@ -1621,6 +1700,7 @@ class _ThreadOfferCard extends StatelessWidget {
     required this.timeLabel,
     required this.onProEditOffer,
     required this.onOwnerOpenComparison,
+    required this.onOpenContract,
   });
 
   final PriceOffer offer;
@@ -1629,6 +1709,7 @@ class _ThreadOfferCard extends StatelessWidget {
   final String timeLabel;
   final VoidCallback onProEditOffer;
   final VoidCallback onOwnerOpenComparison;
+  final VoidCallback onOpenContract;
 
   @override
   Widget build(BuildContext context) {
@@ -1720,7 +1801,31 @@ class _ThreadOfferCard extends StatelessWidget {
                 fontFeatures: BunyanTypography.tabularNums,
               ),
             ),
-            if (!isAccepted && !isDeclined) ...[
+            if (isAccepted) ...[
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                key: ValueKey<String>(
+                  'thread_offer_open_contract_btn_${offer.id}',
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: BunyanColors.proEmerald,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(double.infinity, 40),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: onOpenContract,
+                icon: const Icon(Icons.description_outlined, size: 17),
+                label: const Text(
+                  'مراجعة وتوقيع العقد',
+                  style: TextStyle(
+                    fontSize: 12.6,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ] else if (!isDeclined) ...[
               const SizedBox(height: 10),
               if (asPro)
                 OutlinedButton.icon(

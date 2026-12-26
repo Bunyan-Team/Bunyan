@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../domain/models/price_offer.dart';
+import '../../../../domain/models/project_contract.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
+import 'contract_agreement_screen.dart';
 
 enum _OfferSortMode {
   lowestPrice,
@@ -23,12 +25,16 @@ class OfferComparisonScreen extends StatefulWidget {
     required this.requestId,
     required this.requestsRepository,
     this.isOwnerView = true,
+    this.viewerEmail = '',
+    this.viewerName = '',
     super.key,
   });
 
   final String requestId;
   final ServiceRequestsRepository requestsRepository;
   final bool isOwnerView;
+  final String viewerEmail;
+  final String viewerName;
 
   @override
   State<OfferComparisonScreen> createState() => _OfferComparisonScreenState();
@@ -115,6 +121,26 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
       );
   }
 
+  void _openContract(ServiceRequest req) {
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    Navigator.of(context).push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (ctx) => ContractAgreementScreen(
+          requestId: req.id,
+          requestsRepository: widget.requestsRepository,
+          asPro: !widget.isOwnerView,
+          viewerName: widget.viewerName.trim().isNotEmpty
+              ? widget.viewerName.trim()
+              : (widget.isOwnerView
+                  ? req.ownerName
+                  : (req.acceptedOffer?.proName ?? '')),
+          viewerEmail: widget.viewerEmail,
+        ),
+      ),
+    );
+  }
+
   void _acceptOffer(ServiceRequest req, PriceOffer offer) {
     HapticFeedback.mediumImpact();
     final ok = widget.requestsRepository.acceptOffer(
@@ -129,8 +155,16 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
           behavior: SnackBarBehavior.floating,
           backgroundColor: BunyanColors.proCharcoal,
           content: Text(
-            'تم قبول عرض ${offer.proName} (${offer.formattedTotal}) — جاهز لمراجعة العقد والتوقيع في المرحلة التالية.',
+            'تم قبول عرض ${offer.proName} (${offer.formattedTotal}) — جاهز لمراجعة العقد والتوقيع.',
             style: const TextStyle(color: Colors.white, fontSize: 12.8),
+          ),
+          action: SnackBarAction(
+            label: 'فتح العقد',
+            textColor: const Color(0xFF93C5FD),
+            onPressed: () {
+              final refreshed = widget.requestsRepository.findById(req.id);
+              if (refreshed != null) _openContract(refreshed);
+            },
           ),
         ),
       );
@@ -285,6 +319,10 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
                           currentScopeVersion: req.scopeVersion,
                           isExpanded: _expandedOfferIds.contains(offers[i].id),
                           canOwnerAct: widget.isOwnerView && !hasAccepted,
+                          contractStatus: offers[i].status ==
+                                  PriceOfferStatus.accepted
+                              ? req.contract?.status
+                              : null,
                           onToggleExpand: () {
                             setState(() {
                               if (_expandedOfferIds.contains(offers[i].id)) {
@@ -296,6 +334,7 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
                           },
                           onAccept: () => _acceptOffer(req, offers[i]),
                           onDecline: () => _declineOffer(req, offers[i]),
+                          onOpenContract: () => _openContract(req),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -362,6 +401,8 @@ class _OfferComparisonCard extends StatelessWidget {
     required this.onToggleExpand,
     required this.onAccept,
     required this.onDecline,
+    required this.onOpenContract,
+    this.contractStatus,
   });
 
   final PriceOffer offer;
@@ -371,6 +412,8 @@ class _OfferComparisonCard extends StatelessWidget {
   final VoidCallback onToggleExpand;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
+  final VoidCallback onOpenContract;
+  final ContractStatus? contractStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -671,7 +714,35 @@ class _OfferComparisonCard extends StatelessWidget {
                     ),
                   ),
           ),
-          if (canOwnerAct && !isDeclined) ...[
+          if (isAccepted) ...[
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: ValueKey<String>(
+                'open_contract_from_comparison_btn_${offer.id}',
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: contractStatus == ContractStatus.active
+                    ? BunyanColors.proEmerald
+                    : BunyanColors.proCharcoal,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 42),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: onOpenContract,
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: Text(
+                contractStatus == ContractStatus.active
+                    ? 'عرض العقد المعتمد'
+                    : 'مراجعة وتوقيع العقد',
+                style: const TextStyle(
+                  fontSize: 13.4,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ] else if (canOwnerAct && !isDeclined) ...[
             const SizedBox(height: 12),
             Row(
               children: [

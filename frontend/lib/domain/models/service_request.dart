@@ -1,4 +1,5 @@
 import 'price_offer.dart';
+import 'project_contract.dart';
 
 /// نوع توجيه طلب الخدمة في الشاشة (08): مباشر لمهني واحد أو منشور للمؤهلين.
 enum ServiceRequestVisibility {
@@ -160,6 +161,7 @@ class ServiceRequest {
     this.proStages = const <String, ProLeadStage>{},
     this.proPrivateNotes = const <String, List<String>>{},
     this.proSharedFiles = const <String, List<String>>{},
+    this.contract,
   });
 
   final String id;
@@ -190,6 +192,7 @@ class ServiceRequest {
   final Map<String, ProLeadStage> proStages;
   final Map<String, List<String>> proPrivateNotes;
   final Map<String, List<String>> proSharedFiles;
+  final ProjectContract? contract;
 
   String get locationLabel {
     if (directorateName != null && directorateName!.isNotEmpty) {
@@ -207,6 +210,13 @@ class ServiceRequest {
 
   List<PriceOffer> get visibleOffersForOwner =>
       offers.where((o) => o.status != PriceOfferStatus.draft).toList();
+
+  PriceOffer? get acceptedOffer {
+    for (final offer in offers) {
+      if (offer.status == PriceOfferStatus.accepted) return offer;
+    }
+    return null;
+  }
 
   PriceOffer? findOfferById(String offerId) {
     for (final offer in offers) {
@@ -310,6 +320,7 @@ class ServiceRequest {
     Map<String, ProLeadStage>? proStages,
     Map<String, List<String>>? proPrivateNotes,
     Map<String, List<String>>? proSharedFiles,
+    ProjectContract? contract,
   }) {
     return ServiceRequest(
       id: id,
@@ -340,6 +351,7 @@ class ServiceRequest {
       proStages: proStages ?? this.proStages,
       proPrivateNotes: proPrivateNotes ?? this.proPrivateNotes,
       proSharedFiles: proSharedFiles ?? this.proSharedFiles,
+      contract: contract ?? this.contract,
     );
   }
 
@@ -372,6 +384,7 @@ class ServiceRequest {
         'proStages': proStages.map((k, v) => MapEntry(k, v.name)),
         'proPrivateNotes': proPrivateNotes,
         'proSharedFiles': proSharedFiles,
+        'contract': contract?.toJson(),
       };
 
   factory ServiceRequest.fromJson(Map<String, dynamic> json) {
@@ -453,6 +466,9 @@ class ServiceRequest {
       proStages: stagesMap,
       proPrivateNotes: notesMap,
       proSharedFiles: filesMap,
+      contract: json['contract'] is Map<String, dynamic>
+          ? ProjectContract.fromJson(json['contract'] as Map<String, dynamic>)
+          : null,
     );
   }
 }

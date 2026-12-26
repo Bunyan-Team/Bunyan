@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/price_offer.dart';
+import '../../../../domain/models/project_contract.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
 import '../../auth/view_models/auth_session_controller.dart';
+import 'contract_agreement_screen.dart';
 import 'estimate_composer_screen.dart';
 
 /// شاشة نظرة عامة على الفرصة للمهني على طراز Houzz Pro (`M14 Lead Overview` & `M13 Estimates`):
@@ -707,7 +709,59 @@ class _ProLeadOverviewScreenState extends State<ProLeadOverviewScreen> {
                                   ),
                                 ),
                               ],
-                              if (proOffer.status != PriceOfferStatus.accepted) ...[
+                              if (proOffer.status ==
+                                  PriceOfferStatus.accepted) ...[
+                                const SizedBox(height: 10),
+                                FilledButton.icon(
+                                  key: const ValueKey<String>(
+                                    'lead_overview_open_contract_btn',
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: req.contract?.status ==
+                                            ContractStatus.active
+                                        ? BunyanColors.proEmerald
+                                        : BunyanColors.proCharcoal,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(double.infinity, 42),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      BunyanPageRoute<void>(
+                                        style: BunyanTransitionStyle
+                                            .slideDirectional,
+                                        builder: (ctx) =>
+                                            ContractAgreementScreen(
+                                          requestId: req.id,
+                                          requestsRepository:
+                                              widget.requestsRepository,
+                                          asPro: true,
+                                          viewerName:
+                                              widget.activeProProfile.name,
+                                          viewerEmail:
+                                              widget.session.userEmail ?? '',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.description_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    req.contract?.status ==
+                                            ContractStatus.active
+                                        ? 'عرض العقد المعتمد'
+                                        : 'فتح وثيقة العقد والتوقيع',
+                                    style: const TextStyle(
+                                      fontSize: 13.4,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ] else ...[
                                 const SizedBox(height: 10),
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(

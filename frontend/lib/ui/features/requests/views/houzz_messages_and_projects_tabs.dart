@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../domain/models/directory_pro_profile.dart';
+import '../../../../domain/models/project_contract.dart';
 import '../../../../domain/models/service_request.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
@@ -436,17 +437,31 @@ class _HouzzOwnerRequestCard extends StatelessWidget {
               color: BunyanColors.inkMuted,
             ),
           ),
-          if (visibleOffers.isNotEmpty) ...[
+          if (visibleOffers.isNotEmpty || request.contract != null) ...[
             const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: HouzzDotPill(
-                label: visibleOffers.length == 1
-                    ? 'عرض سعر واحد مستلم'
-                    : '${visibleOffers.length} عروض أسعار مستلمة',
-                dotColor: BunyanColors.proBlue,
-                backgroundColor: BunyanColors.proTileBg,
-              ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (visibleOffers.isNotEmpty)
+                  HouzzDotPill(
+                    label: visibleOffers.length == 1
+                        ? 'عرض سعر واحد مستلم'
+                        : '${visibleOffers.length} عروض أسعار مستلمة',
+                    dotColor: BunyanColors.proBlue,
+                    backgroundColor: BunyanColors.proTileBg,
+                  ),
+                if (request.contract != null)
+                  HouzzDotPill(
+                    label: request.contract!.status == ContractStatus.active
+                        ? 'عقد نشط • ${request.contract!.stages.length} مراحل'
+                        : request.contract!.statusLabelForViewer(asPro: false),
+                    dotColor: request.contract!.status == ContractStatus.active
+                        ? BunyanColors.proEmerald
+                        : BunyanColors.proAmber,
+                    backgroundColor: BunyanColors.proTileBg,
+                  ),
+              ],
             ),
           ],
           const SizedBox(height: 10),
