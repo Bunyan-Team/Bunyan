@@ -48,6 +48,11 @@
 | [governance/admin_records_governance.sql](governance/admin_records_governance.sql) | `admin_records` |
 | [governance/admin_records_insert_governance.sql](governance/admin_records_insert_governance.sql) | `admin_records` و`users` |
 | [governance/admin_records_target_governance.sql](governance/admin_records_target_governance.sql) | `admin_records` وجدول الهدف عند تسجيل الإجراء |
+| [governance/offers_governance.sql](governance/offers_governance.sql) | `offers` و`service_requests` و`pro_profiles` و`users` |
+| [governance/contracts_governance.sql](governance/contracts_governance.sql) | بعد إنشاء العقود والتوقيعات وملفات المهنيين والعروض والطلبات |
+| [governance/contract_events_governance.sql](governance/contract_events_governance.sql) | `contract_events` و`contract_signatures` |
+
+عند تجهيز قاعدة اختبار مستقلة، نفّذ ملفات الجداول 17 إلى 21 بالترتيب، ثم ملفات الحوكمة الثلاثة أعلاه. ينشئ ملف العقود فهرسًا فريدًا على `service_requests(id, project_id, owner_id)` لدعم المفتاح الأجنبي المركب. عند قبول عرض، اقفل الطلب ثم حدّث العرض وأنشئ العقد في معاملة واحدة. احفظ توقيع كل طرف قبل تفعيل العقد.
 
 ## فروقات R2 المطلوب تنفيذها
 - users: دور واحد، المالك active فور التسجيل، المدير بإجراء إداري؛ pro_profiles pending مسموح.
@@ -55,4 +60,4 @@
 - service_requests: title + FK(project_id,owner_id) وFK(service_id,category_id)، إزالة site fields بعد ترحيل آمن؛ CHECK direct/published؛ idx_service_requests_matching(visibility,status,category_id,service_id,project_id).
 - admin_records: تصحيح users.id → users.user_id وتوحيد id/action_type/target_type/target_id؛ JSONB old_values/new_values، append-only، رفض UPDATE/DELETE/TRUNCATE لحساب التطبيق.
 - مشغلات منع العبث وتغيير النطاق وتحديث التقييم، التفرد وقيد عرض مقبول واحد وفق `DATABASE_SCHEMA_PLAN.md`. احفظ التوقيعات والسجلات التاريخية.
-- يوجد 15 ملف SQL نطاق عند المراجعة؛ هذه القائمة 28 **مستهدفة**، ليست إثبات أن كل ملف أُنشئ. لا تُسقط بيانات حقيقية؛ افحص قاعدة اختبار فقط. سلّم تقرير SQL↔Migration وERD محدّث + seed/constraints/indexes tests.
+- يوجد 22 ملفًا لتعريف الجداول حتى إضافة المجموعة الثالثة؛ هذه القائمة 28 **مستهدفة**، ليست إثبات أن كل ملف أُنشئ. لا تُسقط بيانات حقيقية؛ افحص قاعدة اختبار فقط. سلّم تقرير SQL↔Migration وERD محدّث + seed/constraints/indexes tests.
