@@ -35,6 +35,20 @@
 
 ثم المراجع seeders: categories_seed.sql, services_seed.sql, governorates_seed.sql, directorates_seed.sql بحسب الاعتمادية (4/16/6/27)؛ تطابق أسماء/IDs مع Laravel ReferenceDataSeeder. أضف الحوكمة والفهارس بعد الجداول المعنية. لا يوجد جدول owners/locations/service_providers أو admin_audit_logs ضمن R2.
 
+## ملفات الحوكمة في قاعدة الاختبار
+
+بعد إنشاء الجداول المعنية، شغّل كل ملف مرة واحدة عند تجهيز قاعدة اختبار مستقلة. المسارات أدناه تبدأ من `database/sql/`.
+
+| الملف | الجداول المطلوبة |
+|---|---|
+| [governance/users_role_governance.sql](governance/users_role_governance.sql) | `users` |
+| [governance/projects_ownership_governance.sql](governance/projects_ownership_governance.sql) | `projects` و`users` و`service_requests` |
+| [governance/projects_location_governance.sql](governance/projects_location_governance.sql) | `projects` و`service_requests` |
+| [governance/request_scope_updates_governance.sql](governance/request_scope_updates_governance.sql) | `request_scope_updates` |
+| [governance/admin_records_governance.sql](governance/admin_records_governance.sql) | `admin_records` |
+| [governance/admin_records_insert_governance.sql](governance/admin_records_insert_governance.sql) | `admin_records` و`users` |
+| [governance/admin_records_target_governance.sql](governance/admin_records_target_governance.sql) | `admin_records` وجدول الهدف عند تسجيل الإجراء |
+
 ## فروقات R2 المطلوب تنفيذها
 - users: دور واحد، المالك active فور التسجيل، المدير بإجراء إداري؛ pro_profiles pending مسموح.
 - projects: حقول جديدة وتصنيف، + فهرس idx_projects_location_lookup.
