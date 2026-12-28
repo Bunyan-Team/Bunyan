@@ -11,7 +11,7 @@ CREATE TABLE public.service_requests (
 
     service_id INTEGER NOT NULL,
 
-    visibility TEXT NOT NULL
+    visibility VARCHAR(20) NOT NULL
         CHECK (visibility IN ('direct', 'published')),
 
     target_pro_id INTEGER
@@ -26,7 +26,7 @@ CREATE TABLE public.service_requests (
     scope_version INTEGER NOT NULL DEFAULT 1
         CHECK (scope_version >= 1),
 
-    status TEXT NOT NULL DEFAULT 'open'
+    status VARCHAR(25) NOT NULL DEFAULT 'open'
         CHECK (status IN (
             'open',
             'in_offers',

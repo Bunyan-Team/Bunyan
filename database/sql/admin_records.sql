@@ -5,7 +5,7 @@ CREATE TABLE public.admin_records (
         REFERENCES public.users(user_id)
         ON DELETE RESTRICT,
 
-    action_type VARCHAR(40) NOT NULL
+    action_type VARCHAR(50) NOT NULL
         CHECK (action_type IN (
             'provider_approval',
             'provider_rejection',
@@ -19,7 +19,7 @@ CREATE TABLE public.admin_records (
             'system_note'
         )),
 
-    target_type VARCHAR(30) NOT NULL
+    target_type VARCHAR(40) NOT NULL
         CHECK (target_type IN (
             'user',
             'pro_profile',
@@ -38,7 +38,13 @@ CREATE TABLE public.admin_records (
 
     new_values JSONB NOT NULL DEFAULT '{}'::JSONB,
 
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT chk_admin_records_old_values_object
+        CHECK (jsonb_typeof(old_values) = 'object'),
+
+    CONSTRAINT chk_admin_records_new_values_object
+        CHECK (jsonb_typeof(new_values) = 'object')
 );
 
 CREATE INDEX idx_admin_records_admin_created
