@@ -608,7 +608,7 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              '${t.lineItems.length} بنود • ${t.milestones.length} مراحل • ${t.defaultDurationDays} يوم',
+                              '${t.lineItems.length} بنود • ${formatBunyanStagesCount(t.milestones.length)} • ${formatBunyanDays(t.defaultDurationDays)}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: BunyanColors.inkMuted,
@@ -1452,7 +1452,7 @@ class _EstimateComposerScreenState extends State<EstimateComposerScreen> {
                                         key: ValueKey<String>(
                                           'validity_days_$days',
                                         ),
-                                        label: Text('$days يوم'),
+                                        label: Text(formatBunyanDays(days)),
                                         selected: _validityDays == days,
                                         showCheckmark: false,
                                         labelStyle: TextStyle(

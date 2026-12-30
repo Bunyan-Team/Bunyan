@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../pro_setup/views/pro_profile_setup_screen.dart';
 import '../view_models/auth_session_controller.dart';
@@ -179,14 +180,16 @@ class _AuthGatewayScreenState extends State<AuthGatewayScreen> {
         return;
       }
       await Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        BunyanPageRoute<void>(
+          style: BunyanTransitionStyle.slideDirectional,
           builder: (usageCtx) => UsageSelectionScreen(
             session: widget.session,
             email: chosenGoogleAccount.$1,
             initialFullName: chosenGoogleAccount.$2,
             onCompletedForProvider: () {
               Navigator.of(usageCtx).push(
-                MaterialPageRoute<void>(
+                BunyanPageRoute<void>(
+                  style: BunyanTransitionStyle.slideUpModal,
                   fullscreenDialog: true,
                   builder: (setupCtx) => ProProfileSetupScreen(
                     session: widget.session,
@@ -209,18 +212,21 @@ class _AuthGatewayScreenState extends State<AuthGatewayScreen> {
     }
 
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
         builder: (emailCtx) => EmailAuthScreen(
           session: widget.session,
           onSignUpSuccess: (email) {
             Navigator.of(emailCtx).push(
-              MaterialPageRoute<void>(
+              BunyanPageRoute<void>(
+                style: BunyanTransitionStyle.slideDirectional,
                 builder: (usageCtx) => UsageSelectionScreen(
                   session: widget.session,
                   email: email,
                   onCompletedForProvider: () {
                     Navigator.of(usageCtx).push(
-                      MaterialPageRoute<void>(
+                      BunyanPageRoute<void>(
+                        style: BunyanTransitionStyle.slideUpModal,
                         fullscreenDialog: true,
                         builder: (setupCtx) => ProProfileSetupScreen(
                           session: widget.session,

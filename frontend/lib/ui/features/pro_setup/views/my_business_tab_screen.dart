@@ -1742,7 +1742,7 @@ class _ProOfferListCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${offer.code} • ${offer.ownerName} • ${offer.durationDays} يوم',
+                  '${offer.code} • ${offer.ownerName} • ${formatBunyanDays(offer.durationDays)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

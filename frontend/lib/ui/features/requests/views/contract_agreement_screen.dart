@@ -180,7 +180,7 @@ class _ContractAgreementScreenState extends State<ContractAgreementScreen> {
                 backgroundColor: const Color(0xFFEEF9F4),
                 padding: const EdgeInsets.all(10),
                 child: Text(
-                  'تم توليد ${contract.stages.length} مراحل تنفيذية تلقائياً وتجهيز نسخة PDF النهائية ببصمة رقمية.',
+                  'تم توليد ${formatBunyanStagesCount(contract.stages.length)} تلقائياً وتجهيز نسخة PDF النهائية ببصمة رقمية.',
                   style: const TextStyle(
                     fontSize: 12.2,
                     fontWeight: FontWeight.w700,
@@ -651,7 +651,7 @@ class _ContractAgreementScreenState extends State<ContractAgreementScreen> {
                                     const SizedBox(height: 6),
                                     _FinancialLine(
                                       label: 'المدة التنفيذية الإجمالية',
-                                      value: '${offer.durationDays} يوماً',
+                                      value: formatBunyanDays(offer.durationDays),
                                     ),
                                     if (contract.startDate != null &&
                                         contract.endDate != null) ...[
@@ -1432,7 +1432,7 @@ class _MilestonesScheduleTable extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'المدة: ${ms.estimatedDays} يوم • ${ms.percentage}%',
+                            'المدة: ${formatBunyanDays(ms.estimatedDays)} • ${ms.percentage}%',
                             style: const TextStyle(
                               fontSize: 11.4,
                               color: BunyanColors.inkMuted,

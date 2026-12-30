@@ -354,3 +354,41 @@ class HouzzQuickActionSquircle extends StatelessWidget {
   }
 }
 
+
+/// تنسيق عربي سليم لعدد الأيام (مفرد / مثنى / جمع / تمييز).
+String formatBunyanDays(int days) {
+  if (days <= 0) return '0 يوم';
+  if (days == 1) return 'يوم واحد';
+  if (days == 2) return 'يومان';
+  if (days <= 10) return '$days أيام';
+  return '$days يوماً';
+}
+
+/// تنسيق عربي سليم لفارق الأيام في ملاحق التغيير (`+5 أيام` / `-3 أيام`).
+String formatBunyanSignedDays(int delta) {
+  if (delta == 0) return 'بدون تغيير بالمدة';
+  final sign = delta > 0 ? '+' : '-';
+  final abs = delta.abs();
+  final unit = abs == 1
+      ? 'يوم'
+      : (abs == 2 ? 'يومان' : (abs <= 10 ? 'أيام' : 'يوماً'));
+  return '$sign$abs $unit';
+}
+
+/// تنسيق عربي سليم لعدد المراحل التنفيذية.
+String formatBunyanStagesCount(int count) {
+  if (count <= 0) return '0 مراحل';
+  if (count == 1) return 'مرحلة واحدة';
+  if (count == 2) return 'مرحلتان';
+  if (count <= 10) return '$count مراحل';
+  return '$count مرحلة';
+}
+
+/// تنسيق عربي مختصر لعدد المشاريع المنجزة داخل بطاقات المقارنة والعروض.
+String formatBunyanCompletedShort(int count) {
+  if (count <= 0) return 'انضم حديثاً';
+  if (count == 1) return 'مشروع منجز';
+  if (count == 2) return 'مشروعان منجزان';
+  if (count <= 10) return '$count مشاريع منجزة';
+  return '$count مشروعاً منجزاً';
+}

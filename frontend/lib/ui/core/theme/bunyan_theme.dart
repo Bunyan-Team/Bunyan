@@ -99,10 +99,21 @@ abstract final class BunyanTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: BunyanColors.subtleBg,
+        fillColor: BunyanColors.proTileBg,
+        labelStyle: const TextStyle(
+          fontFamily: BunyanTypography.fontFamily,
+          fontSize: 12.8,
+          color: BunyanColors.inkMuted,
+        ),
+        floatingLabelStyle: const TextStyle(
+          fontFamily: BunyanTypography.fontFamily,
+          fontSize: 12.4,
+          fontWeight: FontWeight.w700,
+          color: BunyanColors.proCharcoal,
+        ),
         hintStyle: const TextStyle(
           fontFamily: BunyanTypography.fontFamily,
-          fontSize: 13.5,
+          fontSize: 13.4,
           color: BunyanColors.inkHint,
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -111,35 +122,73 @@ abstract final class BunyanTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
-          borderSide: const BorderSide(color: BunyanColors.border),
+          borderSide: const BorderSide(color: BunyanColors.proBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
-          borderSide: const BorderSide(color: BunyanColors.border),
+          borderSide: const BorderSide(color: BunyanColors.proBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
           borderSide: const BorderSide(
-            color: BunyanColors.primary700,
-            width: 1.5,
+            color: BunyanColors.proCharcoal,
+            width: 1.4,
+          ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
+          borderSide: const BorderSide(color: BunyanColors.dangerInk),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(BunyanSpacing.radiusMd),
+          borderSide: const BorderSide(
+            color: BunyanColors.dangerInk,
+            width: 1.4,
           ),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: BunyanColors.cardBg,
-        selectedColor: BunyanColors.primary800,
-        checkmarkColor: Colors.white,
-        side: const BorderSide(color: BunyanColors.border),
+        showCheckmark: false,
+        surfaceTintColor: Colors.transparent,
+        backgroundColor: BunyanColors.proTileBg,
+        selectedColor: BunyanColors.proCharcoal,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          return BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? BunyanColors.proCharcoal
+                : BunyanColors.proBorder,
+          );
+        }),
         shape: const StadiumBorder(),
         labelStyle: TextStyle(
           fontFamily: BunyanTypography.fontFamily,
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
+          fontSize: 12.6,
+          fontWeight: FontWeight.w600,
           color: WidgetStateColor.resolveWith((states) {
             return states.contains(WidgetState.selected)
                 ? Colors.white
-                : BunyanColors.inkPrimary;
+                : BunyanColors.proCharcoal;
           }),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: BunyanColors.proBorder),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 4,
+        shadowColor: const Color(0x18000000),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: BunyanColors.proBorder),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(

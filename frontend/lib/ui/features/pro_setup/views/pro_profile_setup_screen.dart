@@ -127,7 +127,8 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
     FocusScope.of(context).unfocus();
     final categories = _homeRepo.getCategories();
     final chosen = await Navigator.of(context).push<ServiceCategory>(
-      MaterialPageRoute<ServiceCategory>(
+      BunyanPageRoute<ServiceCategory>(
+        style: BunyanTransitionStyle.slideUpModal,
         fullscreenDialog: true,
         builder: (context) => _ProCategoryPickerScreen(
           categories: categories,

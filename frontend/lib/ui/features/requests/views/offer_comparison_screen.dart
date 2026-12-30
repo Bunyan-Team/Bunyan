@@ -519,7 +519,7 @@ class _OfferComparisonCard extends StatelessWidget {
                                 runSpacing: 2,
                                 children: [
                                   Text(
-                                    'خبرة ${offer.proYearsExperience} سنة • ${offer.proCompletedProjects > 0 ? '${offer.proCompletedProjects} مشروع منجز' : 'انضم حديثاً'}',
+                                    'خبرة ${offer.proYearsExperience} سنة • ${formatBunyanCompletedShort(offer.proCompletedProjects)}',
                                     style: const TextStyle(
                                       fontSize: 11.4,
                                       color: BunyanColors.inkMuted,

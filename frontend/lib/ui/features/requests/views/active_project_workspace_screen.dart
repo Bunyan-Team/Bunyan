@@ -781,7 +781,7 @@ class _ActiveProjectWorkspaceScreenState
                             Expanded(
                               child: _WorkspaceKpiBox(
                                 label: 'المدة المعتمدة',
-                                value: '$effectiveDuration يوماً',
+                                value: formatBunyanDays(effectiveDuration),
                                 note: contract.approvedDurationDeltaDays != 0
                                     ? 'معدّلة بملحق'
                                     : (contract.endDate != null
@@ -1272,7 +1272,7 @@ class _ActiveProjectWorkspaceScreenState
                           ),
                         ),
                         Text(
-                          '${stage.estimatedDays} يوم',
+                          formatBunyanDays(stage.estimatedDays),
                           style: const TextStyle(
                             fontSize: 11.4,
                             color: BunyanColors.inkMuted,
@@ -1865,9 +1865,7 @@ class _ActiveProjectWorkspaceScreenState
     final priceText = item.priceDelta == 0
         ? 'بدون أثر مالي'
         : '${item.priceDelta > 0 ? '+' : ''}${_formatAmount(item.priceDelta, offer.currency)}';
-    final durationText = item.durationDeltaDays == 0
-        ? 'بدون تغيير بالمدة'
-        : '${item.durationDeltaDays > 0 ? '+' : ''}${item.durationDeltaDays} يوم';
+    final durationText = formatBunyanSignedDays(item.durationDeltaDays);
 
     return HouzzStripeTile(
       tileKey: ValueKey<String>('change_card_${item.id}'),
@@ -3358,7 +3356,7 @@ class _CreateChangeAgreementSheetState
                     ),
                   ),
                   Text(
-                    '${projected.round()} ${widget.currency.symbol}',
+                    '${formatBunyanAmount(projected)} ${widget.currency.symbol}',
                     style: const TextStyle(
                       fontSize: 13.4,
                       fontWeight: FontWeight.w800,
