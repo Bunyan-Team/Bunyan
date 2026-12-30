@@ -8,7 +8,7 @@ import 'bunyan_status_badge.dart';
 /// بطاقة المهني البانورامية المصقولة بمعايير Houzz العالمية (H03 / H04) والإصدار 03:
 /// - صور أعمال نقية من الحافة للحافة بدون تدرجات قاتمة أو شارات طافية تحجب العمارة.
 /// - تباعد هندسي مدروس يفصل الشعار الدائري المتداخل عن اسم المهني دون أي تزاحم بصري.
-/// - سطر التقييم والتوثيق التحريري الأنيق على طراز Houzz: «★ 4.8 (51 تقييم) · 🛡️ مهني موثّق».
+/// - سطر التقييم والاعتماد التحريري الأنيق على طراز Houzz: «4.8 (51 تقييم) · مهني معتمد».
 /// - شارات أسباب الظهور بحواف 4px معمارية وأيقونات دلالية دقيقة (موقع / خدمة / أعمال).
 /// - زر «راسل المهني» بعرض كامل وحواف 4px متزنة.
 class BunyanProCard extends StatefulWidget {
@@ -175,7 +175,7 @@ class _BunyanProCardState extends State<BunyanProCard> {
                             child: BunyanStatusBadge(
                               label: 'توافق ${widget.matchScorePercent}%',
                               type: BunyanBadgeType.smartMatch,
-                              icon: Icons.auto_awesome,
+                              icon: Icons.check_circle_outline_rounded,
                             ),
                           ),
                       ],
@@ -272,7 +272,7 @@ class _BunyanProCardState extends State<BunyanProCard> {
                     ],
                     const SizedBox(height: 6),
 
-                    // سطر التقييم وشارة التوثيق المدمجة على خط أساسي واحد (كما في Houzz: ★ 5.0 (114 Reviews) · 🛡️ Verified License)
+                    // سطر التقييم وشارة الاعتماد المدمجة على خط أساسي واحد على طراز Houzz
                     Wrap(
                       spacing: 6,
                       runSpacing: 4,
@@ -382,7 +382,7 @@ class _BunyanProCardState extends State<BunyanProCard> {
                           const Padding(
                             padding: EdgeInsets.only(top: 2),
                             child: Icon(
-                              Icons.auto_awesome_outlined,
+                              Icons.place_outlined,
                               size: 14,
                               color: BunyanColors.accent700,
                             ),

@@ -12,7 +12,7 @@ enum BunyanBadgeType {
   smartMatch,
 }
 
-/// شارة دلالية موحدة لتوثيق المهني، حالات العروض والمشاريع، ونسبة المطابقة الذكية.
+/// شارة دلالية موحدة لاعتماد المهني، حالات العروض والمشاريع، ونسبة المطابقة.
 class BunyanStatusBadge extends StatelessWidget {
   const BunyanStatusBadge({
     required this.label,

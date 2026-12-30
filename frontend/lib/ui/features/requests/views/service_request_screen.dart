@@ -11,7 +11,9 @@ import '../../../../domain/models/yemen_location.dart';
 import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
+import '../../../core/widgets/houzz_pro_widgets.dart';
 import '../../auth/view_models/auth_session_controller.dart';
+import '../../pro_directory/views/public_pro_profile_screen.dart';
 
 /// الشاشة (08 - مسار «اطلب خدمة» للتوصية):
 /// معالج خطوات متسلسل رشيق مخصّص لـ بُنيان MVP (5 خطوات عند تحديد الخدمة مسبقاً، أو 6 خطوات بدءاً من اختيار الخدمة عند الدخول بفئة فقط)،
@@ -257,39 +259,12 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
   }
 
   Future<void> _pickAttachmentDialog() async {
-    final controller = TextEditingController(
-      text: _attachmentName ?? 'مخطط_المشروع_والصور.pdf',
-    );
     final chosen = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: BunyanColors.cardBg,
-        surfaceTintColor: Colors.transparent,
-        title: const Text(
-          'إرفاق مخطط أو صورة للموقع',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'اسم الملف المرفق (اختياري)',
-            hintText: 'مثال: مخطط_الدور_الأول.pdf',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('إرفاق'),
-          ),
-        ],
+      builder: (dialogContext) => _AttachmentNameInputDialog(
+        initialName: _attachmentName ?? 'مخطط_المشروع_والصور.pdf',
       ),
     );
-    controller.dispose();
     if (chosen != null && chosen.isNotEmpty && mounted) {
       setState(() => _attachmentName = chosen);
     }
@@ -397,6 +372,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
         child: _RecommendationResultsView(
           request: _createdRequest!,
           recommendedPros: _recommendedPros,
+          requestsRepository: widget.requestsRepository,
           onContactPro: (pro) {
             if (widget.onContactRecommendedPro != null) {
               widget.onContactRecommendedPro!(pro, _createdRequest!);
@@ -961,7 +937,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
           child: Row(
             children: [
               const Icon(
-                Icons.auto_awesome_rounded,
+                Icons.verified_user_outlined,
                 size: 18,
                 color: BunyanColors.primary800,
               ),
@@ -1141,11 +1117,12 @@ class _WizardRadioCard extends StatelessWidget {
   }
 }
 
-/// شاشة نتائج التوصية الفورية بعد إرسال الطلب: تعرض أفضل المهنيين المرشّحين بالترتيب وزر الذهاب إلى «مشاريعي».
+/// شاشة نتائج التوصية الفورية بعد إرسال الطلب: تعرض أفضل المهنيين المرشّحين على طراز Houzz Pro مع معاينة الملف العام.
 class _RecommendationResultsView extends StatelessWidget {
   const _RecommendationResultsView({
     required this.request,
     required this.recommendedPros,
+    required this.requestsRepository,
     required this.onContactPro,
     required this.onGoToMyProjects,
   });
@@ -1153,17 +1130,37 @@ class _RecommendationResultsView extends StatelessWidget {
   final ServiceRequest request;
   final List<({DirectoryProProfile pro, int score, String reason})>
       recommendedPros;
+  final ServiceRequestsRepository requestsRepository;
   final ValueChanged<DirectoryProProfile> onContactPro;
   final VoidCallback onGoToMyProjects;
+
+  void _openProProfile(BuildContext context, DirectoryProProfile pro) {
+    final enriched = requestsRepository.enrichProProfileWithContractStats(pro);
+    Navigator.of(context).push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (profileCtx) => PublicProProfileScreen(
+          profile: enriched,
+          highlightedWorkType: request.workType,
+          highlightedGovernorateId: request.governorateId,
+          highlightedDirectorateId: request.directorateId,
+          onContactPro: () => onContactPro(enriched),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: BunyanColors.scaffoldBg,
+      backgroundColor: BunyanColors.proCanvas,
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        shape: const Border(
+          bottom: BorderSide(color: BunyanColors.proBorder),
+        ),
         leading: IconButton(
           key: const ValueKey<String>('recommendations_close_btn'),
           tooltip: 'إغلاق والانتقال إلى مشاريعي',
@@ -1171,15 +1168,15 @@ class _RecommendationResultsView extends StatelessWidget {
           icon: const Icon(
             Icons.close_rounded,
             size: 24,
-            color: BunyanColors.inkPrimary,
+            color: BunyanColors.proCharcoal,
           ),
         ),
         title: const Text(
           'ترشيحات بُنيان لطلبك',
           style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: BunyanColors.inkPrimary,
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            color: BunyanColors.proCharcoal,
           ),
         ),
       ),
@@ -1187,22 +1184,20 @@ class _RecommendationResultsView extends StatelessWidget {
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(14),
               children: [
-                Container(
+                HouzzStripeTile(
+                  stripeColor: BunyanColors.proEmerald,
+                  backgroundColor: BunyanColors.verifiedBg,
+                  borderColor: BunyanColors.verifiedBorder,
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: BunyanColors.verifiedBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: BunyanColors.verifiedBorder),
-                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Row(
                         children: [
                           Icon(
-                            Icons.check_circle_rounded,
+                            Icons.check_circle_outline_rounded,
                             color: BunyanColors.verifiedInk,
                             size: 20,
                           ),
@@ -1211,147 +1206,263 @@ class _RecommendationResultsView extends StatelessWidget {
                             child: Text(
                               'تم استلام طلبك وإرساله للمهنيين المناسبين',
                               style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 14.0,
+                                fontWeight: FontWeight.w800,
                                 color: BunyanColors.verifiedInk,
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 5),
                       Text(
                         '${request.workType} • ${request.locationLabel}',
                         style: const TextStyle(
-                          fontSize: 12.6,
-                          color: BunyanColors.inkPrimary,
+                          fontSize: 12.4,
+                          color: BunyanColors.proCharcoal,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 Text(
                   recommendedPros.isNotEmpty
                       ? 'المهنيون المرشّحون حسب الملاءمة (${recommendedPros.length})'
                       : 'تم حفظ طلبك في مشاريعي وسيظهر للمهنيين المناسبين فور توفرهم.',
                   style: const TextStyle(
-                    fontSize: 14.2,
-                    fontWeight: FontWeight.w700,
-                    color: BunyanColors.inkPrimary,
+                    fontSize: 14.0,
+                    fontWeight: FontWeight.w800,
+                    color: BunyanColors.proCharcoal,
                   ),
                 ),
                 const SizedBox(height: 10),
                 for (var i = 0; i < recommendedPros.length; i++) ...[
                   BunyanEntranceItem(
                     index: i,
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            ClipOval(
-                              child: Container(
-                                width: 48,
-                                height: 48,
-                                color: BunyanColors.primary50,
-                                child: recommendedPros[i]
-                                        .pro
-                                        .portfolioAssets
-                                        .isNotEmpty
-                                    ? BunyanAssetImage(
-                                        recommendedPros[i]
-                                            .pro
-                                            .portfolioAssets
-                                            .first,
-                                        logicalWidth: 52,
-                                        width: 48,
-                                        height: 48,
-                                      )
-                                    : const Icon(
-                                        Icons.engineering_rounded,
-                                        color: BunyanColors.primary800,
-                                      ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    recommendedPros[i].pro.name,
-                                    style: const TextStyle(
-                                      fontSize: 14.0,
-                                      fontWeight: FontWeight.w700,
-                                      color: BunyanColors.inkPrimary,
+                    child: HouzzStripeTile(
+                      tileKey: ValueKey<String>(
+                        'rec_view_pro_profile_${recommendedPros[i].pro.id}',
+                      ),
+                      stripeColor: i == 0
+                          ? BunyanColors.proEmerald
+                          : BunyanColors.proBlue,
+                      backgroundColor: Colors.white,
+                      padding: const EdgeInsets.all(12),
+                      onTap: () =>
+                          _openProProfile(context, recommendedPros[i].pro),
+                      child: Row(
+                        children: [
+                          ClipOval(
+                            child: Container(
+                              width: 48,
+                              height: 48,
+                              color: BunyanColors.proTileBg,
+                              child: recommendedPros[i]
+                                      .pro
+                                      .portfolioAssets
+                                      .isNotEmpty
+                                  ? BunyanAssetImage(
+                                      recommendedPros[i]
+                                          .pro
+                                          .portfolioAssets
+                                          .first,
+                                      logicalWidth: 52,
+                                      width: 48,
+                                      height: 48,
+                                    )
+                                  : const Icon(
+                                      Icons.engineering_outlined,
+                                      color: BunyanColors.proCharcoal,
                                     ),
+                            ),
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  recommendedPros[i].pro.name,
+                                  style: const TextStyle(
+                                    fontSize: 13.8,
+                                    fontWeight: FontWeight.w800,
+                                    color: BunyanColors.proCharcoal,
                                   ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  recommendedPros[i].reason,
+                                  style: const TextStyle(
+                                    fontSize: 11.8,
+                                    color: BunyanColors.proBlue,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (recommendedPros[i].pro.rating != null) ...[
                                   const SizedBox(height: 3),
-                                  Text(
-                                    recommendedPros[i].reason,
-                                    style: const TextStyle(
-                                      fontSize: 12.0,
-                                      color: BunyanColors.primary800,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  if (recommendedPros[i].pro.rating != null) ...[
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '★ ${recommendedPros[i].pro.rating!.toStringAsFixed(1)} (${recommendedPros[i].pro.reviewCount} تقييم) • ${recommendedPros[i].pro.completedProjectsCount} مشروعاً',
-                                      style: const TextStyle(
-                                        fontSize: 11.8,
-                                        color: BunyanColors.inkMuted,
-                                        fontFeatures:
-                                            BunyanTypography.tabularNums,
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        size: 14,
+                                        color: BunyanColors.starGold,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 3),
+                                      Expanded(
+                                        child: Text(
+                                          '${recommendedPros[i].pro.rating!.toStringAsFixed(1)} (${recommendedPros[i].pro.reviewCount} تقييم) • ${recommendedPros[i].pro.completedProjectsCount} مشروعاً',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11.4,
+                                            color: BunyanColors.inkMuted,
+                                            fontFeatures:
+                                                BunyanTypography.tabularNums,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ],
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'اضغط لعرض الملف والأعمال',
+                                  style: TextStyle(
+                                    fontSize: 10.8,
+                                    color: BunyanColors.inkHint,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            key: ValueKey<String>(
+                              'rec_contact_pro_${recommendedPros[i].pro.id}',
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: BunyanColors.proCharcoal,
+                              side: const BorderSide(
+                                color: BunyanColors.proBorder,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              minimumSize: const Size(0, 36),
+                            ),
+                            onPressed: () =>
+                                onContactPro(recommendedPros[i].pro),
+                            child: const Text(
+                              'راسل',
+                              style: TextStyle(
+                                fontSize: 12.2,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            OutlinedButton(
-                              key: ValueKey<String>(
-                                'rec_contact_pro_${recommendedPros[i].pro.id}',
-                              ),
-                              onPressed: () =>
-                                  onContactPro(recommendedPros[i].pro),
-                              child: const Text('راسل'),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                 ],
               ],
             ),
           ),
           Container(
-            color: Colors.white,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                top: BorderSide(color: BunyanColors.proBorder),
+              ),
+            ),
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
             child: SafeArea(
               top: false,
               child: FilledButton(
                 key: const ValueKey<String>('go_to_my_projects_btn'),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 48),
-                  backgroundColor: BunyanColors.primary800,
+                  minimumSize: const Size(double.infinity, 46),
+                  backgroundColor: BunyanColors.proCharcoal,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 onPressed: onGoToMyProjects,
                 child: const Text(
                   'متابعة الطلب في مشاريعي',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: 14.2, fontWeight: FontWeight.w700),
                 ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AttachmentNameInputDialog extends StatefulWidget {
+  const _AttachmentNameInputDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_AttachmentNameInputDialog> createState() =>
+      _AttachmentNameInputDialogState();
+}
+
+class _AttachmentNameInputDialogState
+    extends State<_AttachmentNameInputDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BunyanColors.cardBg,
+      surfaceTintColor: Colors.transparent,
+      title: const Text(
+        'إرفاق مخطط أو صورة للموقع',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ),
+      content: SingleChildScrollView(
+        child: TextField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: 'اسم الملف المرفق (اختياري)',
+            hintText: 'مثال: مخطط_الدور_الأول.pdf',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('إرفاق'),
+        ),
+      ],
     );
   }
 }

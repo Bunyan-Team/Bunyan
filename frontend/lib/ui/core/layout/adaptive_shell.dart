@@ -121,17 +121,20 @@ class BunyanAdaptiveShell extends StatelessWidget {
                           child: Row(
                             children: [
                               Container(
-                                width: 34,
-                                height: 34,
+                                width: 36,
+                                height: 36,
                                 decoration: BoxDecoration(
-                                  color: BunyanColors.primary800,
-                                  borderRadius: BorderRadius.circular(7),
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: BunyanColors.border,
+                                  ),
                                 ),
+                                padding: const EdgeInsets.all(3),
                                 alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.domain_rounded,
-                                  color: BunyanColors.accent300,
-                                  size: 19,
+                                child: Image.asset(
+                                  'assets/images/bunyan_logo.png',
+                                  fit: BoxFit.contain,
                                 ),
                               ),
                               const SizedBox(width: 10),

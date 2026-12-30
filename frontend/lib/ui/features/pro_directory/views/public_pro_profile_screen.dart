@@ -434,7 +434,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
 
                                 const SizedBox(height: 44),
 
-                                // الاسم والتخصص وسطر التقييم الصريح (X من 5) | ترخيص موثّق بالمنتصف
+                                // الاسم والتخصص وسطر التقييم الصريح (X من 5) | ترخيص معتمد بالمنتصف
                                 Padding(
                                   padding:
                                       const EdgeInsetsDirectional.fromSTEB(
@@ -467,7 +467,7 @@ class _PublicProProfileScreenState extends State<PublicProProfileScreen> {
                                       ),
                                       const SizedBox(height: 8),
 
-                                      // سطر النجوم + التقييم الصريح من 5 وعدد المراجعات | ترخيص موثّق
+                                      // سطر النجوم + التقييم الصريح من 5 وعدد المراجعات | ترخيص معتمد
                                       Wrap(
                                         alignment: WrapAlignment.center,
                                         crossAxisAlignment:

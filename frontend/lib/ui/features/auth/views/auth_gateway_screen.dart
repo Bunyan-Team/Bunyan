@@ -46,13 +46,13 @@ class _AuthGatewayScreenState extends State<AuthGatewayScreen> {
       ..onTap = () => _openLegalSheet(
             title: 'شروط الاستخدام العامة',
             body:
-                'تنظم هذه الشروط استخدام منصة بُنيان لأصحاب المنازل ومقدمي خدمات البناء والتجديد، وتوضح التزامات الأطراف عند نشر الطلبات، تقديم العروض، وتوثيق العقود الإلكترونية.',
+                'تنظم هذه الشروط استخدام منصة بُنيان لأصحاب المنازل ومقدمي خدمات البناء والتجديد، وتوضح التزامات الأطراف عند نشر الطلبات، تقديم العروض، وإبرام العقود الإلكترونية.',
           );
     _privacyRecognizer = TapGestureRecognizer()
       ..onTap = () => _openLegalSheet(
             title: 'سياسة الخصوصية',
             body:
-                'يحمي بُنيان بيانات الحساب والمراسلات ومرفقات المشاريع ووثائق التوثيق، ولا تُعرض في الدليل العام سوى بيانات الملف المهني المخصصة للنشر.',
+                'يحمي بُنيان بيانات الحساب والمراسلات ومرفقات المشاريع ووثائق الاعتماد المهني، ولا تُعرض في الدليل العام سوى بيانات الملف المهني المخصصة للنشر.',
           );
   }
 
@@ -66,38 +66,41 @@ class _AuthGatewayScreenState extends State<AuthGatewayScreen> {
   void _openLegalSheet({required String title, required String body}) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
+      builder: (context) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  tooltip: 'إغلاق',
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-            const Divider(),
-            const SizedBox(height: 12),
-            Text(body, style: Theme.of(context).textTheme.bodyLarge),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('حسناً'),
-            ),
-          ],
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'إغلاق',
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+              const Divider(),
+              const SizedBox(height: 12),
+              Text(body, style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('حسناً'),
+              ),
+            ],
+          ),
         ),
       ),
     );

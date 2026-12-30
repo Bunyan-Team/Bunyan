@@ -112,37 +112,13 @@ class _ProProfileSetupScreenState extends State<ProProfileSetupScreen> {
     required String title,
     required String defaultName,
   }) async {
-    final controller = TextEditingController(text: defaultName);
     final chosen = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: BunyanColors.cardBg,
-        surfaceTintColor: Colors.transparent,
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
-        ),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'اسم ملف الوثيقة (PDF)',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            key: const ValueKey<String>('confirm_attach_doc_dialog_btn'),
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('تأكيد الإرفاق'),
-          ),
-        ],
+      builder: (dialogContext) => _DocumentNameInputDialog(
+        title: title,
+        defaultName: defaultName,
       ),
     );
-    controller.dispose();
     if (chosen == null || chosen.isEmpty) return null;
     return chosen;
   }
@@ -2134,6 +2110,67 @@ class _AddPortfolioAlbumSheetState extends State<_AddPortfolioAlbumSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DocumentNameInputDialog extends StatefulWidget {
+  const _DocumentNameInputDialog({
+    required this.title,
+    required this.defaultName,
+  });
+
+  final String title;
+  final String defaultName;
+
+  @override
+  State<_DocumentNameInputDialog> createState() =>
+      _DocumentNameInputDialogState();
+}
+
+class _DocumentNameInputDialogState extends State<_DocumentNameInputDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.defaultName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BunyanColors.cardBg,
+      surfaceTintColor: Colors.transparent,
+      title: Text(
+        widget.title,
+        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+      ),
+      content: SingleChildScrollView(
+        child: TextField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: 'اسم ملف الوثيقة (PDF)',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          key: const ValueKey<String>('confirm_attach_doc_dialog_btn'),
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('تأكيد الإرفاق'),
+        ),
+      ],
     );
   }
 }

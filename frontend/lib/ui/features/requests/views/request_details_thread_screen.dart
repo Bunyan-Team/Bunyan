@@ -673,7 +673,7 @@ class _RequestDetailsThreadScreenState
                                           ),
                                         if (req.attachmentName != null)
                                           HouzzDotPill(
-                                            label: '📎 ${req.attachmentName}',
+                                            label: 'مرفق: ${req.attachmentName}',
                                             dotColor: BunyanColors.proBlue,
                                             backgroundColor: Colors.white,
                                           ),
@@ -1195,15 +1195,32 @@ class _RequestDetailsThreadScreenState
                                             : BunyanColors.proTileBg,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: Text(
-                                        '📎 ${msg.attachmentName}',
-                                        style: TextStyle(
-                                          fontSize: 11.4,
-                                          fontWeight: FontWeight.w600,
-                                          color: isMine
-                                              ? Colors.white
-                                              : BunyanColors.proBlue,
-                                        ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.attach_file_rounded,
+                                            size: 13.5,
+                                            color: isMine
+                                                ? Colors.white
+                                                : BunyanColors.proBlue,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: Text(
+                                              msg.attachmentName!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.4,
+                                                fontWeight: FontWeight.w600,
+                                                color: isMine
+                                                    ? Colors.white
+                                                    : BunyanColors.proBlue,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -1477,13 +1494,28 @@ class _ScopeNoticeTimelineCard extends StatelessWidget {
             ),
             if (message.attachmentName != null) ...[
               const SizedBox(height: 4),
-              Text(
-                '📎 مرفق محدّث: ${message.attachmentName}',
-                style: const TextStyle(
-                  fontSize: 11.4,
-                  fontWeight: FontWeight.w600,
-                  color: BunyanColors.warningInk,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.attach_file_rounded,
+                    size: 13.5,
+                    color: BunyanColors.warningInk,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'مرفق محدّث: ${message.attachmentName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.4,
+                        fontWeight: FontWeight.w600,
+                        color: BunyanColors.warningInk,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
             const SizedBox(height: 3),

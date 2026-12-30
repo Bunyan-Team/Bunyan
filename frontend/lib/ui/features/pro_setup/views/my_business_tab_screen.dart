@@ -1152,7 +1152,7 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                 onPressed: () {
                   widget.requestsRepository.seedDemoLeadsForPro(activePro);
                 },
-                icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                icon: const Icon(Icons.playlist_add_rounded, size: 17),
                 label: const Text('إدراج فرص تجريبية للمعاينة'),
               ),
             ],

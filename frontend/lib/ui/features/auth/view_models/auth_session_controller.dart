@@ -460,7 +460,7 @@ class AuthSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// إرسال الملف المهني مع وثائق التوثيق وصيغة العقد للمراجعة من قِبل الإدارة.
+  /// إرسال الملف المهني مع وثائق الاعتماد وصيغة العقد للمراجعة من قِبل الإدارة.
   void submitProForReview(ProProfileDraft draft) {
     _proDraft = draft;
     if (_userPhone.isEmpty && draft.businessPhone.trim().isNotEmpty) {

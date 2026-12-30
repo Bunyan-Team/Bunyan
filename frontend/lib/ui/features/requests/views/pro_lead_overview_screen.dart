@@ -1056,7 +1056,7 @@ class _ProLeadOverviewScreenState extends State<ProLeadOverviewScreen> {
                                 ),
                               if (req.attachmentName != null)
                                 HouzzDotPill(
-                                  label: '📎 ${req.attachmentName}',
+                                  label: 'مرفق: ${req.attachmentName}',
                                   dotColor: BunyanColors.proBlue,
                                 ),
                             ],

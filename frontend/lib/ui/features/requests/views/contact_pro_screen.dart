@@ -104,7 +104,7 @@ class _ContactProScreenState extends State<ContactProScreen> {
       ..onTap = () => _openLegalSheet(
             title: 'شروط الاستخدام',
             body:
-                'تنظم شروط بُنيان التواصل وطلب الخدمات بين أصحاب المنازل والمهنيين، وتوثّق المراسلات والعروض والعقود داخل المنصة.',
+                'تنظم شروط بُنيان التواصل وطلب الخدمات بين أصحاب المنازل والمهنيين، وتحفظ سجل المراسلات والعروض والعقود داخل المنصة.',
           );
     _privacyRecognizer = TapGestureRecognizer()
       ..onTap = () => _openLegalSheet(
@@ -152,36 +152,39 @@ class _ContactProScreenState extends State<ContactProScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: BunyanColors.cardBg,
+      isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetCtx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w700,
-                color: BunyanColors.inkPrimary,
+      builder: (sheetCtx) => SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w700,
+                  color: BunyanColors.inkPrimary,
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              body,
-              style: const TextStyle(
-                fontSize: 13.8,
-                height: 1.55,
-                color: BunyanColors.inkMuted,
+              const SizedBox(height: 10),
+              Text(
+                body,
+                style: const TextStyle(
+                  fontSize: 13.8,
+                  height: 1.55,
+                  color: BunyanColors.inkMuted,
+                ),
               ),
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: () => Navigator.of(sheetCtx).pop(),
-              child: const Text('حسناً'),
-            ),
-          ],
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () => Navigator.of(sheetCtx).pop(),
+                child: const Text('حسناً'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -191,38 +194,41 @@ class _ContactProScreenState extends State<ContactProScreen> {
     final chosen = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: BunyanColors.cardBg,
+      isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetCtx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                'رمز الدولة',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          const Divider(height: 1),
-          for (final item in _countryCodes)
-            ListTile(
-              leading: _CountryFlagIcon(code: item.code),
-              title: Text(item.country),
-              trailing: Text(
-                item.code,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: BunyanTypography.tabularNums,
+      builder: (sheetCtx) => SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'رمز الدولة',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
-              selected: item.code == _countryCode,
-              onTap: () => Navigator.of(sheetCtx).pop(item.code),
             ),
-          const SizedBox(height: 8),
-        ],
+            const Divider(height: 1),
+            for (final item in _countryCodes)
+              ListTile(
+                leading: _CountryFlagIcon(code: item.code),
+                title: Text(item.country),
+                trailing: Text(
+                  item.code,
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: BunyanTypography.tabularNums,
+                  ),
+                ),
+                selected: item.code == _countryCode,
+                onTap: () => Navigator.of(sheetCtx).pop(item.code),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
     if (chosen != null && mounted) {

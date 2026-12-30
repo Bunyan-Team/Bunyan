@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../data/repositories/pro_directory_repository.dart';
 import '../../../../data/repositories/service_requests_repository.dart';
+import '../../../../domain/models/directory_pro_profile.dart';
 import '../../../../domain/models/price_offer.dart';
 import '../../../../domain/models/project_contract.dart';
 import '../../../../domain/models/service_request.dart';
@@ -9,6 +11,7 @@ import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
+import '../../pro_directory/views/public_pro_profile_screen.dart';
 import 'contract_agreement_screen.dart';
 
 enum _OfferSortMode {
@@ -136,6 +139,28 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
                   ? req.ownerName
                   : (req.acceptedOffer?.proName ?? '')),
           viewerEmail: widget.viewerEmail,
+        ),
+      ),
+    );
+  }
+
+  DirectoryProProfile? _resolveProProfile(String proId) {
+    for (final p in const ProDirectoryRepository().getAllProfiles()) {
+      if (p.id == proId) {
+        return widget.requestsRepository.enrichProProfileWithContractStats(p);
+      }
+    }
+    return null;
+  }
+
+  void _openProProfile(DirectoryProProfile profile) {
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    Navigator.of(context).push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (ctx) => PublicProProfileScreen(
+          profile: profile,
+          onContactPro: () => Navigator.of(ctx).pop(),
         ),
       ),
     );
@@ -335,6 +360,12 @@ class _OfferComparisonScreenState extends State<OfferComparisonScreen> {
                           onAccept: () => _acceptOffer(req, offers[i]),
                           onDecline: () => _declineOffer(req, offers[i]),
                           onOpenContract: () => _openContract(req),
+                          onViewProProfile: () {
+                            final resolved = _resolveProProfile(offers[i].proId);
+                            if (resolved != null) {
+                              _openProProfile(resolved);
+                            }
+                          },
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -402,6 +433,7 @@ class _OfferComparisonCard extends StatelessWidget {
     required this.onAccept,
     required this.onDecline,
     required this.onOpenContract,
+    this.onViewProProfile,
     this.contractStatus,
   });
 
@@ -413,6 +445,7 @@ class _OfferComparisonCard extends StatelessWidget {
   final VoidCallback onAccept;
   final VoidCallback onDecline;
   final VoidCallback onOpenContract;
+  final VoidCallback? onViewProProfile;
   final ContractStatus? contractStatus;
 
   @override
@@ -453,37 +486,87 @@ class _OfferComparisonCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              HouzzClientAvatar(name: offer.proName, size: 38),
-              const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      offer.proName,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: BunyanColors.proCharcoal,
-                      ),
+                child: InkWell(
+                  key: ValueKey<String>(
+                    'comparison_view_pro_profile_btn_${offer.id}',
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: onViewProProfile,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        HouzzClientAvatar(name: offer.proName, size: 38),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                offer.proName,
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: BunyanColors.proCharcoal,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 5,
+                                runSpacing: 2,
+                                children: [
+                                  Text(
+                                    'خبرة ${offer.proYearsExperience} سنة • ${offer.proCompletedProjects > 0 ? '${offer.proCompletedProjects} مشروع منجز' : 'انضم حديثاً'}',
+                                    style: const TextStyle(
+                                      fontSize: 11.4,
+                                      color: BunyanColors.inkMuted,
+                                      fontFeatures: BunyanTypography.tabularNums,
+                                    ),
+                                  ),
+                                  if (offer.proRating != null)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.star_rounded,
+                                          size: 13.5,
+                                          color: BunyanColors.starGold,
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Text(
+                                          offer.proRating!.toStringAsFixed(1),
+                                          style: const TextStyle(
+                                            fontSize: 11.4,
+                                            fontWeight: FontWeight.w700,
+                                            color: BunyanColors.proCharcoal,
+                                            fontFeatures:
+                                                BunyanTypography.tabularNums,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                              if (onViewProProfile != null) ...[
+                                const SizedBox(height: 3),
+                                const Text(
+                                  'عرض ملف المهني والأعمال',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: BunyanColors.proBlue,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        'خبرة ${offer.proYearsExperience} سنة',
-                        offer.proCompletedProjects > 0
-                            ? '${offer.proCompletedProjects} مشروع منجز'
-                            : 'انضم حديثاً',
-                        if (offer.proRating != null)
-                          '★ ${offer.proRating!.toStringAsFixed(1)}',
-                      ].join(' • '),
-                      style: const TextStyle(
-                        fontSize: 11.6,
-                        color: BunyanColors.inkMuted,
-                        fontFeatures: BunyanTypography.tabularNums,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

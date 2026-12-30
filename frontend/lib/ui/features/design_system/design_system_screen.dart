@@ -70,8 +70,8 @@ class DesignSystemScreen extends StatelessWidget {
             const SizedBox(height: BunyanSpacing.xl),
             _buildSectionTitle(
               context,
-              title: '2. شارات الحالات والتوثيق (Semantic Badges)',
-              subtitle: 'تباين كامل بين كحلي الهوية وأخضر التوثيق وآجري المطابقة',
+              title: '2. شارات الحالات والاعتماد (Semantic Badges)',
+              subtitle: 'تباين كامل بين كحلي الهوية وأخضر الاعتماد وآجري المطابقة',
             ),
             const SizedBox(height: BunyanSpacing.md),
             const Card(
@@ -102,9 +102,9 @@ class DesignSystemScreen extends StatelessWidget {
                       icon: Icons.close_rounded,
                     ),
                     BunyanStatusBadge(
-                      label: 'توافق ذكي 94%',
+                      label: 'توافق مع الطلب 94%',
                       type: BunyanBadgeType.smartMatch,
-                      icon: Icons.auto_awesome,
+                      icon: Icons.tune_rounded,
                     ),
                   ],
                 ),

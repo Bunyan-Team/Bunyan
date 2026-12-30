@@ -1311,7 +1311,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey<String>('thread_send_btn')));
       await tester.pumpAndSettle();
-      expect(find.text('📎 مخطط_توضيحي.pdf'), findsOneWidget);
+      expect(find.text('مخطط_توضيحي.pdf'), findsOneWidget);
 
       // 3. فتح شاشة إعداد عرض السعر وإغلاقها
       await tester.tap(
@@ -2890,6 +2890,134 @@ void main() {
       expect(disputed!.status, ContractStatus.disputed);
       expect(disputed.hasOpenDispute, isTrue);
       expect(disputed.canOwnerCloseNaturally, isFalse);
+    },
+  );
+
+  testWidgets(
+    'UX & Design Polish Pass: 1-tap Pro Profile preview from Recommendations & Offer Comparison, scroll-safe country picker, and zero AI icons on 360x640',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final dirRepo = const ProDirectoryRepository();
+      final pro = dirRepo
+          .getAllProfiles()
+          .firstWhere((p) => p.id == 'pro_mimar_yemen');
+      final requestsRepo = ServiceRequestsRepository();
+      final session = AuthSessionController();
+
+      // 1. فتح مقارنة العروض والضغط على ملف المهني العام (1-tap preview) ثم الرجوع
+      final req = requestsRepo.createRequest(
+        ownerEmail: 'owner_polish@bunyan.ye',
+        ownerName: 'فيصل العولقي',
+        projectTitle: 'تصميم مبنى سكني',
+        categoryId: 'engineering',
+        categoryTitle: 'مهندسون ومكاتب هندسية',
+        workType: 'تصميم خرائط ومخططات معمارية وإنشائية',
+        governorateId: 'amanat_alasimah',
+        governorateName: 'أمانة العاصمة',
+        directorateId: 'sabain',
+        directorateName: 'السبعين',
+        description: 'طلب معماري للتأكد من معاينة ملف المهني قبل القبول.',
+        visibility: ServiceRequestVisibility.direct,
+        targetProId: pro.id,
+        targetProName: pro.name,
+      );
+      final offer = requestsRepo.submitOrUpdateOffer(
+        requestId: req.id,
+        pro: pro,
+        currency: OfferCurrency.usd,
+        coverageType: OfferCoverageType.designAndSupervision,
+        pricingMode: OfferPricingMode.lumpSum,
+        lumpSumAmount: 3500,
+        includedScope: 'تصميم مخططات كاملة.',
+        durationDays: 14,
+        milestones: const <OfferMilestone>[
+          OfferMilestone(
+            id: 'pm1',
+            title: 'المسودة الأولية',
+            percentage: 100,
+            estimatedDays: 14,
+          ),
+        ],
+      );
+
+      session.completeSignIn(
+        email: req.ownerEmail,
+        fullName: req.ownerName,
+        proState: ProProfileState.none,
+      );
+
+      await tester.pumpWidget(
+        BunyanApp(
+          sessionController: session,
+          requestsRepository: requestsRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // لا توجد أي أيقونات بريق AI على الرئيسية
+      expect(find.byIcon(Icons.auto_awesome), findsNothing);
+      expect(find.byIcon(Icons.auto_awesome_outlined), findsNothing);
+      expect(find.byIcon(Icons.auto_awesome_rounded), findsNothing);
+
+      // معاينة ملف المهني مباشرة من مقارنة العروض
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('owner_request_card_${req.id}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('open_offers_comparison_header_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('عرض ملف المهني والأعمال'), findsOneWidget);
+      await tester.tap(
+        find.byKey(ValueKey<String>('comparison_view_pro_profile_btn_${offer.id}')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('pro_profile_back_btn')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey<String>('pro_profile_back_btn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('مقارنة عروض الأسعار (1)'), findsOneWidget);
+
+      // العودة للرئيسية -> فتح الدليل -> ContactPro -> اختيار رمز الدولة بدون overflow على 360x640
+      await tester.tap(
+        find.byKey(const ValueKey<String>('comparison_back_btn')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('thread_back_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('استكشف'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مهندسون ومكاتب هندسية'));
+      await tester.pumpAndSettle();
+      final contactBtn = find.descendant(
+        of: find.byKey(const ValueKey<String>('pro_card_pro_mimar_yemen')),
+        matching: find.text('راسل المهني'),
+      );
+      await tester.ensureVisible(contactBtn);
+      await tester.tap(contactBtn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('+967'));
+      await tester.pumpAndSettle();
+      expect(find.text('رمز الدولة'), findsOneWidget);
+      expect(find.text('السعودية'), findsOneWidget);
+      await tester.tap(find.text('السعودية'));
+      await tester.pumpAndSettle();
+      expect(find.text('+966'), findsOneWidget);
     },
   );
 }

@@ -1453,7 +1453,7 @@ class _WorkTypeFilterSheetState extends State<_WorkTypeFilterSheet> {
   }
 }
 
-/// 4. لوحة «كل الفلاتر» الشاملة (مطابقة للقطة Houzz H07: تشمل الموقع، الفئة، نوع العمل، التوثيق، الأعمال، والتقييم).
+/// 4. لوحة «كل الفلاتر» الشاملة (مطابقة للقطة Houzz H07: تشمل الموقع، الفئة، نوع العمل، الاعتماد، الأعمال، والتقييم).
 class _AllFiltersSheet extends StatefulWidget {
   const _AllFiltersSheet({required this.viewModel});
 
