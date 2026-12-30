@@ -719,6 +719,954 @@ class ServiceRequestsRepository extends ChangeNotifier {
     return updatedContract;
   }
 
+  /// إرسال تحديث تقدم ميداني وصور مؤرخة لمرحلة تنفيذية من طرف مقدّم الخدمة (الشاشات `12–13`).
+  ProjectContract? submitStageProgressUpdate({
+    required String requestId,
+    required String stageId,
+    required String proName,
+    required int progressPercent,
+    required String notes,
+    List<StagePhotoRecord> photos = const <StagePhotoRecord>[],
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null ||
+        accepted == null ||
+        contract.status != ContractStatus.active) {
+      return null;
+    }
+
+    final stageIdx = contract.stages.indexWhere((s) => s.stageId == stageId);
+    if (stageIdx == -1) return null;
+    final stage = contract.stages[stageIdx];
+
+    final hasEarlierUnaccepted = contract.stages.any(
+      (s) =>
+          s.sequenceNo < stage.sequenceNo &&
+          s.status != ProjectStageStatus.accepted,
+    );
+    if (stage.status == ProjectStageStatus.accepted ||
+        (stage.status == ProjectStageStatus.pending && hasEarlierUnaccepted)) {
+      return null;
+    }
+
+    final clamped = progressPercent.clamp(0, 100);
+    final now = DateTime.now();
+    final cleanNotes = notes.trim().isNotEmpty
+        ? notes.trim()
+        : (clamped >= 100
+            ? 'اكتملت أعمال المرحلة بنسبة 100% وجاهزة للمعاينة والاستلام.'
+            : 'تم تحديث نسبة الإنجاز الميداني إلى $clamped%.');
+
+    final update = StageUpdateRecord(
+      updateId: 'upd_${stageId}_${stage.updates.length + 1}_${now.microsecondsSinceEpoch}',
+      stageId: stageId,
+      authorRole: 'pro',
+      authorName: proName.trim().isNotEmpty ? proName.trim() : accepted.proName,
+      updateType: StageUpdateType.progress,
+      progressPercentSnapshot: clamped,
+      notes: cleanNotes,
+      photos: List<StagePhotoRecord>.unmodifiable(photos),
+      createdAt: now,
+    );
+
+    final nextStageStatus = clamped >= 100
+        ? ProjectStageStatus.awaitingHandover
+        : ProjectStageStatus.inProgress;
+
+    final nextStages = List<ProjectStageRecord>.from(contract.stages);
+    nextStages[stageIdx] = stage.copyWith(
+      progress: clamped,
+      status: nextStageStatus,
+      clearCorrectionNotes: clamped >= 100,
+      updates: <StageUpdateRecord>[...stage.updates, update],
+    );
+
+    final eventTitle = clamped >= 100
+        ? 'أنهى مقدّم الخدمة المرحلة ${stage.sequenceNo} (${stage.name}) وطلب الاستلام'
+        : 'تحديث تقدم المرحلة ${stage.sequenceNo} (${stage.name}) إلى $clamped%';
+
+    final nextContract = contract.copyWith(
+      stages: nextStages,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_upd_${contract.events.length + 1}',
+          title: eventTitle,
+          actorName: update.authorName,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_stg_${current.messages.length + 1}',
+      senderEmail: accepted.proName,
+      senderName: update.authorName,
+      isFromPro: true,
+      text: clamped >= 100
+          ? 'المرحلة ${stage.sequenceNo} «${stage.name}» اكتملت بنسبة 100% وبانتظار استلامك.'
+          : 'تحديث ميداني للمرحلة ${stage.sequenceNo} «${stage.name}» ($clamped%): $cleanNotes',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: false,
+      isReadByPro: true,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// قرار صاحب المشروع على المرحلة الجاهزة للاستلام (`استلمت المرحلة` أو `أطلب تصحيحاً`).
+  ProjectContract? respondToStageHandover({
+    required String requestId,
+    required String stageId,
+    required String ownerName,
+    required bool accept,
+    String notes = '',
+    StagePhotoRecord? defectPhoto,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null ||
+        accepted == null ||
+        contract.status != ContractStatus.active) {
+      return null;
+    }
+
+    final stageIdx = contract.stages.indexWhere((s) => s.stageId == stageId);
+    if (stageIdx == -1) return null;
+    final stage = contract.stages[stageIdx];
+    if (stage.status != ProjectStageStatus.awaitingHandover) return null;
+
+    final cleanNotes = notes.trim();
+    if (!accept && cleanNotes.isEmpty) return null;
+
+    final now = DateTime.now();
+    final actor =
+        ownerName.trim().isNotEmpty ? ownerName.trim() : current.ownerName;
+
+    final update = StageUpdateRecord(
+      updateId: 'upd_${stageId}_${stage.updates.length + 1}_${now.microsecondsSinceEpoch}',
+      stageId: stageId,
+      authorRole: 'owner',
+      authorName: actor,
+      updateType: accept
+          ? StageUpdateType.handoverAccept
+          : StageUpdateType.correctionRequest,
+      progressPercentSnapshot: accept ? 100 : 85,
+      notes: accept
+          ? (cleanNotes.isNotEmpty
+              ? cleanNotes
+              : 'تمت معاينة الأعمال واستلام المرحلة وفق المتفق عليه.')
+          : cleanNotes,
+      photos: (!accept && defectPhoto != null)
+          ? <StagePhotoRecord>[defectPhoto]
+          : const <StagePhotoRecord>[],
+      createdAt: now,
+    );
+
+    final nextStages = List<ProjectStageRecord>.from(contract.stages);
+    if (accept) {
+      nextStages[stageIdx] = stage.copyWith(
+        progress: 100,
+        status: ProjectStageStatus.accepted,
+        clearCorrectionNotes: true,
+        acceptedAt: now,
+        updates: <StageUpdateRecord>[...stage.updates, update],
+      );
+
+      // فتح المرحلة التالية المعلّقة تلقائياً
+      final nextPendingIdx = nextStages.indexWhere(
+        (s) =>
+            s.sequenceNo > stage.sequenceNo &&
+            s.status == ProjectStageStatus.pending,
+      );
+      if (nextPendingIdx != -1) {
+        nextStages[nextPendingIdx] = nextStages[nextPendingIdx].copyWith(
+          status: ProjectStageStatus.inProgress,
+        );
+      }
+    } else {
+      nextStages[stageIdx] = stage.copyWith(
+        progress: 85,
+        status: ProjectStageStatus.correctionRequested,
+        correctionNotes: cleanNotes,
+        updates: <StageUpdateRecord>[...stage.updates, update],
+      );
+    }
+
+    final eventTitle = accept
+        ? 'استلم صاحب المشروع المرحلة ${stage.sequenceNo} (${stage.name}) واعتمدها'
+        : 'طلب صاحب المشروع تصحيحاً على المرحلة ${stage.sequenceNo} (${stage.name})';
+
+    final nextContract = contract.copyWith(
+      stages: nextStages,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_ho_${contract.events.length + 1}',
+          title: eventTitle,
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_ho_${current.messages.length + 1}',
+      senderEmail: current.ownerEmail,
+      senderName: actor,
+      isFromPro: false,
+      text: accept
+          ? 'تم استلام المرحلة ${stage.sequenceNo} «${stage.name}» بنجاح.'
+          : 'مطلوب تصحيح في المرحلة ${stage.sequenceNo} «${stage.name}»: $cleanNotes',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: true,
+      isReadByPro: false,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// إنشاء طلب ملحق تغيير مستقل (`change_agreements`) دون المساس ببنود العقد الأصلي.
+  ProjectContract? requestChangeAgreement({
+    required String requestId,
+    required bool asPro,
+    required String requesterName,
+    required String reason,
+    required String scopeDeltaText,
+    required double priceDelta,
+    required int durationDeltaDays,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null ||
+        accepted == null ||
+        contract.status != ContractStatus.active) {
+      return null;
+    }
+
+    final cleanReason = reason.trim();
+    final cleanScope = scopeDeltaText.trim();
+    if (cleanReason.isEmpty || cleanScope.isEmpty) return null;
+
+    final now = DateTime.now();
+    final seq = contract.changeAgreements.length + 1;
+    final role = asPro ? 'pro' : 'owner';
+    final actor = requesterName.trim().isNotEmpty
+        ? requesterName.trim()
+        : (asPro ? accepted.proName : current.ownerName);
+
+    final addendum = ChangeAgreementRecord(
+      id: 'chg_${contract.contractId}_$seq',
+      sequenceNumber: seq,
+      requestedByRole: role,
+      requestedByName: actor,
+      reason: cleanReason,
+      scopeDeltaText: cleanScope,
+      priceDelta: priceDelta,
+      durationDeltaDays: durationDeltaDays,
+      status: ChangeAgreementStatus.pendingCounterparty,
+      ownerApprovedAt: asPro ? null : now,
+      proApprovedAt: asPro ? now : null,
+      createdAt: now,
+    );
+
+    final nextContract = contract.copyWith(
+      changeAgreements: <ChangeAgreementRecord>[
+        ...contract.changeAgreements,
+        addendum,
+      ],
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_chg_req_$seq',
+          title: 'تم تقديم طلب ملحق تغيير رقم #$seq: $cleanReason',
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_chg_$seq',
+      senderEmail: asPro ? accepted.proName : current.ownerEmail,
+      senderName: actor,
+      isFromPro: asPro,
+      text:
+          'تم تقديم ملحق تغيير #$seq ($cleanReason) — بانتظار موافقة الطرف الثاني.',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: !asPro,
+      isReadByPro: asPro,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// اعتماد أو رفض ملحق التغيير من الطرف المقابل فقط (يمنع الاعتماد الذاتي).
+  ProjectContract? respondToChangeAgreement({
+    required String requestId,
+    required String changeId,
+    required bool asPro,
+    required String responderName,
+    required bool approve,
+    String rejectionNote = '',
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null ||
+        accepted == null ||
+        contract.status != ContractStatus.active) {
+      return null;
+    }
+
+    final cIdx = contract.changeAgreements.indexWhere((c) => c.id == changeId);
+    if (cIdx == -1) return null;
+    final target = contract.changeAgreements[cIdx];
+    final responderRole = asPro ? 'pro' : 'owner';
+    if (target.status != ChangeAgreementStatus.pendingCounterparty ||
+        target.requestedByRole == responderRole) {
+      return null;
+    }
+
+    final now = DateTime.now();
+    final actor = responderName.trim().isNotEmpty
+        ? responderName.trim()
+        : (asPro ? accepted.proName : current.ownerName);
+
+    final updatedItem = target.copyWith(
+      status: approve
+          ? ChangeAgreementStatus.approved
+          : ChangeAgreementStatus.rejected,
+      ownerApprovedAt: (approve && !asPro) ? now : target.ownerApprovedAt,
+      proApprovedAt: (approve && asPro) ? now : target.proApprovedAt,
+      rejectionNote: (!approve && rejectionNote.trim().isNotEmpty)
+          ? rejectionNote.trim()
+          : null,
+    );
+
+    final nextList = List<ChangeAgreementRecord>.from(contract.changeAgreements);
+    nextList[cIdx] = updatedItem;
+
+    final nextEndDate = (approve && contract.endDate != null)
+        ? contract.endDate!.add(Duration(days: target.durationDeltaDays))
+        : contract.endDate;
+
+    final nextContract = contract.copyWith(
+      endDate: nextEndDate,
+      changeAgreements: nextList,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_chg_res_${target.sequenceNumber}',
+          title: approve
+              ? 'تم اعتماد ملحق التغيير #${target.sequenceNumber} من الطرفين'
+              : 'تم رفض ملحق التغيير #${target.sequenceNumber} وبقي العقد الأصلي سارياً',
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_chg_res_${current.messages.length + 1}',
+      senderEmail: asPro ? accepted.proName : current.ownerEmail,
+      senderName: actor,
+      isFromPro: asPro,
+      text: approve
+          ? 'تم اعتماد ملحق التغيير #${target.sequenceNumber} وتحديث القيمة والمدة المعتمدة للعقد.'
+          : 'تم رفض ملحق التغيير #${target.sequenceNumber} وبقي العقد الأصلي دون تغيير.',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: !asPro,
+      isReadByPro: asPro,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// الإغلاق الطبيعي للمشروع بعد استلام جميع المراحل بنسبة 100%.
+  ProjectContract? closeCompletedContract({
+    required String requestId,
+    required String ownerName,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null || accepted == null || !contract.canOwnerCloseNaturally) {
+      return null;
+    }
+
+    final now = DateTime.now();
+    final actor =
+        ownerName.trim().isNotEmpty ? ownerName.trim() : current.ownerName;
+
+    final nextContract = contract.copyWith(
+      status: ContractStatus.completed,
+      closedAt: now,
+      clearPendingTermination: true,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_completed',
+          title: 'تم إغلاق العقد والمشروع رسمياً كمكتمل بعد استلام جميع المراحل',
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_closed_${current.messages.length + 1}',
+      senderEmail: current.ownerEmail,
+      senderName: actor,
+      isFromPro: false,
+      text:
+          'تم إغلاق المشروع والعقد (${contract.contractNumber}) بنجاح كمكتمل.',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: true,
+      isReadByPro: false,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// تقديم طلب إنهاء توافقي للعقد يتطلب تأكيد الطرف الثاني.
+  ProjectContract? requestMutualTermination({
+    required String requestId,
+    required bool asPro,
+    required String requesterName,
+    required String reason,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null ||
+        accepted == null ||
+        contract.status != ContractStatus.active ||
+        contract.pendingTermination != null) {
+      return null;
+    }
+
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) return null;
+    final now = DateTime.now();
+    final actor = requesterName.trim().isNotEmpty
+        ? requesterName.trim()
+        : (asPro ? accepted.proName : current.ownerName);
+
+    final summary =
+        'المراحل المستلمة: ${contract.acceptedStagesCount} من ${contract.stages.length}';
+
+    final nextContract = contract.copyWith(
+      pendingTermination: MutualTerminationRequest(
+        requestedByRole: asPro ? 'pro' : 'owner',
+        requestedByName: actor,
+        reason: cleanReason,
+        acceptedStagesSummary: summary,
+        requestedAt: now,
+      ),
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_term_req_${contract.events.length + 1}',
+          title: 'طلب إنهاء العقد بالتراضي (بانتظار تأكيد الطرف الثاني)',
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_term_req_${current.messages.length + 1}',
+      senderEmail: asPro ? accepted.proName : current.ownerEmail,
+      senderName: actor,
+      isFromPro: asPro,
+      text:
+          'قدّم $actor طلباً لإنهاء العقد بالتراضي ($cleanReason) — بانتظار قرار الطرف الثاني.',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: !asPro,
+      isReadByPro: asPro,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// اعتماد أو رفض طلب الإنهاء التوافقي من الطرف المقابل.
+  ProjectContract? respondToMutualTermination({
+    required String requestId,
+    required bool asPro,
+    required String responderName,
+    required bool approve,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    final pending = contract?.pendingTermination;
+    if (contract == null ||
+        accepted == null ||
+        pending == null ||
+        contract.status != ContractStatus.active) {
+      return null;
+    }
+
+    final responderRole = asPro ? 'pro' : 'owner';
+    if (pending.requestedByRole == responderRole) return null;
+
+    final now = DateTime.now();
+    final actor = responderName.trim().isNotEmpty
+        ? responderName.trim()
+        : (asPro ? accepted.proName : current.ownerName);
+
+    final nextContract = contract.copyWith(
+      status: approve ? ContractStatus.mutuallyTerminated : ContractStatus.active,
+      closedAt: approve ? now : null,
+      clearPendingTermination: true,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_term_res_${contract.events.length + 1}',
+          title: approve
+              ? 'تم تأكيد إنهاء العقد بالتراضي من الطرفين وحفظ السجل التاريخي'
+              : 'رُفض طلب الإنهاء التوافقي واستمر العقد في حالته النشطة',
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_term_res_${current.messages.length + 1}',
+      senderEmail: asPro ? accepted.proName : current.ownerEmail,
+      senderName: actor,
+      isFromPro: asPro,
+      text: approve
+          ? 'تم إنهاء العقد (${contract.contractNumber}) بالتراضي بين الطرفين مع حفظ كامل السجل.'
+          : 'تم رفض طلب الإنهاء التوافقي واستمر العمل بالعقد النشط.',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: !asPro,
+      isReadByPro: asPro,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// تصعيد خلاف تعاقدي لإدارة بُنيان وتجميد إجراءات الإغلاق (`disputes`).
+  ProjectContract? openContractDispute({
+    required String requestId,
+    required bool asPro,
+    required String openerName,
+    required String reason,
+    String? evidenceAssetPath,
+    String? evidenceCaption,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null ||
+        accepted == null ||
+        contract.status != ContractStatus.active) {
+      return null;
+    }
+
+    final cleanReason = reason.trim();
+    if (cleanReason.isEmpty) return null;
+
+    final now = DateTime.now();
+    final actor = openerName.trim().isNotEmpty
+        ? openerName.trim()
+        : (asPro ? accepted.proName : current.ownerName);
+
+    final dispute = ContractDisputeRecord(
+      id: 'dsp_${contract.contractId}_${contract.disputes.length + 1}',
+      openedByRole: asPro ? 'pro' : 'owner',
+      openedByName: actor,
+      reason: cleanReason,
+      evidenceAssetPath: evidenceAssetPath,
+      evidenceCaption: evidenceCaption,
+      status: DisputeStatus.open,
+      createdAt: now,
+    );
+
+    final nextContract = contract.copyWith(
+      status: ContractStatus.disputed,
+      clearPendingTermination: true,
+      disputes: <ContractDisputeRecord>[...contract.disputes, dispute],
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_dispute_${contract.disputes.length + 1}',
+          title: 'تم رفع خلاف تعاقدي لإدارة بُنيان وتجميد إغلاق العقد مؤقتاً',
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_dsp_${current.messages.length + 1}',
+      senderEmail: asPro ? accepted.proName : current.ownerEmail,
+      senderName: actor,
+      isFromPro: asPro,
+      text:
+          'تم رفع خلاف على العقد (${contract.contractNumber}) لإدارة بُنيان: $cleanReason',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: !asPro,
+      isReadByPro: asPro,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// فصل إداري لملف النزاع (جاهز لربط لوحة الإدارة في الدفعة 4).
+  ProjectContract? resolveContractDispute({
+    required String requestId,
+    required String disputeId,
+    required String adminName,
+    required String resolutionNote,
+    required bool restoreToActive,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    if (contract == null) return null;
+    final dIdx = contract.disputes.indexWhere((d) => d.id == disputeId);
+    if (dIdx == -1) return null;
+    final cleanNote = resolutionNote.trim();
+    if (cleanNote.isEmpty) return null;
+
+    final now = DateTime.now();
+    final nextDisputes = List<ContractDisputeRecord>.from(contract.disputes);
+    nextDisputes[dIdx] = nextDisputes[dIdx].copyWith(
+      status: DisputeStatus.resolved,
+      adminResolutionNote: cleanNote,
+      resolvedAt: now,
+    );
+
+    final nextContract = contract.copyWith(
+      status: restoreToActive
+          ? ContractStatus.active
+          : ContractStatus.mutuallyTerminated,
+      closedAt: restoreToActive ? null : now,
+      disputes: nextDisputes,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_dsp_resolved_${dIdx + 1}',
+          title: 'تم الفصل الإداري في الخلاف وتحديث حالة العقد',
+          actorName: adminName,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    _requests[idx] = current.copyWith(contract: nextContract);
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// إرسال تقييم واحد نهائي بعد إغلاق العقد (`reviews`).
+  ProjectContract? submitContractReview({
+    required String requestId,
+    required String reviewerName,
+    required int rating,
+    List<String> qualityTags = const <String>[],
+    required String comment,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final accepted = current.acceptedOffer;
+    if (contract == null || accepted == null || !contract.isEligibleForReview) {
+      return null;
+    }
+
+    final cleanComment = comment.trim();
+    if (cleanComment.isEmpty || rating < 1 || rating > 5) return null;
+
+    final now = DateTime.now();
+    final actor =
+        reviewerName.trim().isNotEmpty ? reviewerName.trim() : current.ownerName;
+
+    final review = ProjectReviewRecord(
+      id: 'rev_${contract.contractId}',
+      contractId: contract.contractId,
+      reviewerName: actor,
+      proId: accepted.proId,
+      rating: rating,
+      qualityTags: List<String>.unmodifiable(qualityTags),
+      comment: cleanComment,
+      createdAt: now,
+    );
+
+    final nextContract = contract.copyWith(
+      review: review,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_review_submitted',
+          title: 'أضاف صاحب المشروع تقييماً رسمياً للعقد ($rating من 5 نجوم)',
+          actorName: actor,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    final noticeMsg = RequestMessage(
+      id: 'msg_${requestId}_rev_${current.messages.length + 1}',
+      senderEmail: current.ownerEmail,
+      senderName: actor,
+      isFromPro: false,
+      text: 'تم نشر تقييم المشروع ($rating/5): $cleanComment',
+      createdAt: now,
+      offerId: accepted.id,
+      isSystemScopeNotice: true,
+      isReadByOwner: true,
+      isReadByPro: false,
+      proParticipantId: accepted.proId,
+      proParticipantName: accepted.proName,
+    );
+
+    _requests[idx] = current.copyWith(
+      contract: nextContract,
+      messages: <RequestMessage>[...current.messages, noticeMsg],
+    );
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// ردّ رسمي واحد من مقدّم الخدمة على تقييم صاحب المشروع (`reviews.pro_reply`).
+  ProjectContract? replyToContractReview({
+    required String requestId,
+    required String proName,
+    required String reply,
+  }) {
+    final idx = _requests.indexWhere((r) => r.id == requestId);
+    if (idx == -1) return null;
+    final current = _requests[idx];
+    final contract = current.contract;
+    final existingReview = contract?.review;
+    if (contract == null ||
+        existingReview == null ||
+        existingReview.proReply != null) {
+      return null;
+    }
+
+    final cleanReply = reply.trim();
+    if (cleanReply.isEmpty) return null;
+
+    final now = DateTime.now();
+    final updatedReview = existingReview.copyWith(
+      proReply: cleanReply,
+      proRepliedAt: now,
+    );
+
+    final nextContract = contract.copyWith(
+      review: updatedReview,
+      events: <ContractAuditEvent>[
+        ...contract.events,
+        ContractAuditEvent(
+          id: 'ev_${contract.contractId}_review_replied',
+          title: 'أضاف مقدّم الخدمة رداً رسمياً على تقييم المشروع',
+          actorName: proName,
+          createdAt: now,
+        ),
+      ],
+      updatedAt: now,
+    );
+
+    _requests[idx] = current.copyWith(contract: nextContract);
+    _saveToDisk();
+    notifyListeners();
+    return nextContract;
+  }
+
+  /// إثراء ملف المهني العام بنتائج العقود المكتملة وتقييمات العملاء الفعلية عبر بُنيان.
+  DirectoryProProfile enrichProProfileWithContractStats(
+    DirectoryProProfile base,
+  ) {
+    var addedCompleted = 0;
+    final newReviews = <ProClientReview>[];
+    var addedRatingSum = 0.0;
+
+    for (final req in _requests) {
+      final contract = req.contract;
+      final accepted = req.acceptedOffer;
+      if (contract == null || accepted == null || accepted.proId != base.id) {
+        continue;
+      }
+      if (contract.status == ContractStatus.completed) {
+        addedCompleted++;
+      }
+      final rev = contract.review;
+      if (rev != null) {
+        final dateStr =
+            '${rev.createdAt.year}/${rev.createdAt.month.toString().padLeft(2, '0')}';
+        final replyDateStr = rev.proRepliedAt != null
+            ? '${rev.proRepliedAt!.year}/${rev.proRepliedAt!.month.toString().padLeft(2, '0')}'
+            : null;
+        newReviews.add(
+          ProClientReview(
+            id: rev.id,
+            clientName: rev.reviewerName,
+            projectContext: '${req.workType} • ${req.locationLabel}',
+            rating: rev.rating.toDouble(),
+            dateLabel: dateStr,
+            comment: rev.comment,
+            proReply: rev.proReply,
+            proReplyDate: replyDateStr,
+          ),
+        );
+        addedRatingSum += rev.rating;
+      }
+    }
+
+    if (addedCompleted == 0 && newReviews.isEmpty) {
+      return base;
+    }
+
+    final totalReviewsCount = base.reviewCount + newReviews.length;
+    final baseRatingSum = (base.rating ?? 0.0) * base.reviewCount;
+    final updatedRating = totalReviewsCount > 0
+        ? double.parse(
+            ((baseRatingSum + addedRatingSum) / totalReviewsCount)
+                .toStringAsFixed(1),
+          )
+        : base.rating;
+
+    return DirectoryProProfile(
+      id: base.id,
+      name: base.name,
+      categoryId: base.categoryId,
+      categoryTitle: base.categoryTitle,
+      servicesProvided: base.servicesProvided,
+      headquarters: base.headquarters,
+      coverages: base.coverages,
+      portfolioAssets: base.portfolioAssets,
+      yearsExperience: base.yearsExperience,
+      completedProjectsCount: base.completedProjectsCount + addedCompleted,
+      bio: base.bio,
+      foundedYear: base.foundedYear,
+      albums: base.albums,
+      reviews: <ProClientReview>[...newReviews, ...base.reviews],
+      isVerified: base.isVerified,
+      rating: updatedRating,
+      reviewCount: totalReviewsCount,
+    );
+  }
+
   /// اعتذار المالك أو رفض عرض معيّن مع توضيح السبب في سلسلة المهني المعني (`L18`).
   bool declineOffer({
     required String requestId,

@@ -15,6 +15,7 @@ import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
 import '../../auth/view_models/auth_session_controller.dart';
 import '../../pro_directory/views/public_pro_profile_screen.dart';
+import '../../requests/views/active_project_workspace_screen.dart';
 import '../../requests/views/estimate_composer_screen.dart';
 import '../../requests/views/request_details_thread_screen.dart';
 import 'pro_profile_setup_screen.dart';
@@ -87,11 +88,13 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
     BuildContext context,
     DirectoryProProfile activePro,
   ) {
+    final enriched =
+        widget.requestsRepository.enrichProProfileWithContractStats(activePro);
     Navigator.of(context).push(
       BunyanPageRoute<void>(
         style: BunyanTransitionStyle.slideDirectional,
         builder: (previewCtx) => PublicProProfileScreen(
-          profile: activePro,
+          profile: enriched,
           onContactPro: () {
             ScaffoldMessenger.of(previewCtx)
               ..hideCurrentSnackBar()
@@ -1314,11 +1317,30 @@ class _MyBusinessTabScreenState extends State<MyBusinessTabScreen> {
                 request: acceptedProjects[i],
                 activeProId: activePro?.id,
                 keyPrefix: 'pro_project_card_',
-                onTap: () => _openLeadThread(
-                  context,
-                  acceptedProjects[i],
-                  activePro,
-                ),
+                onTap: () {
+                  final req = acceptedProjects[i];
+                  if (req.contract?.status.isPostActivation ?? false) {
+                    Navigator.of(context).push(
+                      BunyanPageRoute<void>(
+                        style: BunyanTransitionStyle.slideDirectional,
+                        builder: (ctx) => ActiveProjectWorkspaceScreen(
+                          requestId: req.id,
+                          requestsRepository: widget.requestsRepository,
+                          asPro: true,
+                          viewerName:
+                              activePro?.name ?? req.acceptedOffer?.proName ?? '',
+                          viewerEmail: widget.session.userEmail ?? '',
+                          onOpenChat: () {
+                            Navigator.of(ctx).pop();
+                            _openLeadThread(context, req, activePro);
+                          },
+                        ),
+                      ),
+                    );
+                  } else {
+                    _openLeadThread(context, req, activePro);
+                  }
+                },
               ),
             ),
             if (i != acceptedProjects.length - 1) const SizedBox(height: 10),
@@ -1518,12 +1540,24 @@ class _IncomingLeadCard extends StatelessWidget {
       stripeColor = BunyanColors.proEmerald;
       statusLabel = con == null
           ? 'مقبول'
-          : (con.status == ContractStatus.active
-              ? 'عقد نشط'
-              : (con.isSignedByProvider ? 'بانتظار المالك' : 'توقيع العقد'));
-      statusDotColor = con?.status == ContractStatus.active
+          : switch (con.status) {
+              ContractStatus.active =>
+                'عقد نشط • ${con.overallProgressPercent}%',
+              ContractStatus.completed => 'مكتمل',
+              ContractStatus.disputed => 'خلاف مرفوع',
+              ContractStatus.mutuallyTerminated => 'مُنهى',
+              _ => con.isSignedByProvider ? 'بانتظار المالك' : 'توقيع العقد',
+            };
+      statusDotColor = con == null
           ? BunyanColors.proEmerald
-          : (con == null ? BunyanColors.proEmerald : BunyanColors.proAmber);
+          : switch (con.status) {
+              ContractStatus.active ||
+              ContractStatus.completed =>
+                BunyanColors.proEmerald,
+              ContractStatus.disputed => BunyanColors.dangerInk,
+              ContractStatus.mutuallyTerminated => BunyanColors.inkHint,
+              _ => BunyanColors.proAmber,
+            };
     } else if (proOffer?.status == PriceOfferStatus.draft) {
       stripeColor = BunyanColors.inkHint;
       statusLabel = 'مسودة عرض';

@@ -11,6 +11,7 @@ import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
 import '../../auth/view_models/auth_session_controller.dart';
+import 'active_project_workspace_screen.dart';
 import 'contract_agreement_screen.dart';
 import 'estimate_composer_screen.dart';
 import 'offer_comparison_screen.dart';
@@ -306,6 +307,26 @@ class _RequestDetailsThreadScreenState
           viewerName: asPro
               ? (widget.activeProProfile?.name ?? req.acceptedOffer?.proName ?? '')
               : (widget.session.userFullName ?? req.ownerName),
+        ),
+      ),
+    );
+  }
+
+  void _openProjectWorkspace(ServiceRequest req) {
+    FocusScope.of(context).unfocus();
+    final asPro = _actingAsPro;
+    Navigator.of(context).push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (ctx) => ActiveProjectWorkspaceScreen(
+          requestId: req.id,
+          requestsRepository: widget.requestsRepository,
+          asPro: asPro,
+          viewerEmail: widget.session.userEmail ?? '',
+          viewerName: asPro
+              ? (widget.activeProProfile?.name ?? req.acceptedOffer?.proName ?? '')
+              : (widget.session.userFullName ?? req.ownerName),
+          onOpenChat: () => Navigator.of(ctx).pop(),
         ),
       ),
     );
@@ -689,31 +710,64 @@ class _RequestDetailsThreadScreenState
                                 horizontal: 12,
                                 vertical: 9,
                               ),
-                              onTap: () => _openContractScreen(req),
+                              onTap: () =>
+                                  (req.contract?.status.isPostActivation ??
+                                          false)
+                                      ? _openProjectWorkspace(req)
+                                      : _openContractScreen(req),
                               child: Row(
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      req.contract?.status ==
-                                              ContractStatus.active
-                                          ? 'عقد نشط (${proOffer!.formattedTotal}) — ${req.contract!.stages.length} مراحل.'
+                                      (req.contract?.status.isPostActivation ??
+                                              false)
+                                          ? 'مشروع نشط (${proOffer!.formattedTotal}) — إنجاز ${req.contract!.overallProgressPercent}%'
                                           : 'تم قبول عرضك (${proOffer!.formattedTotal}) — جاهز للعقد.',
                                       style: const TextStyle(
-                                        fontSize: 12.4,
+                                        fontSize: 12.2,
                                         fontWeight: FontWeight.w700,
                                         color: BunyanColors.verifiedInk,
+                                        fontFeatures:
+                                            BunyanTypography.tabularNums,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 6),
+                                  if (req.contract?.status.isPostActivation ??
+                                      false)
+                                    TextButton(
+                                      key: const ValueKey<String>(
+                                        'thread_open_workspace_btn',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor:
+                                            BunyanColors.proEmerald,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 4,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      onPressed: () =>
+                                          _openProjectWorkspace(req),
+                                      child: const Text(
+                                        'مساحة المشروع',
+                                        style: TextStyle(
+                                          fontSize: 11.8,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
                                   TextButton(
                                     key: const ValueKey<String>(
                                       'thread_open_contract_btn',
                                     ),
                                     style: TextButton.styleFrom(
-                                      foregroundColor: BunyanColors.proEmerald,
+                                      foregroundColor: BunyanColors.proCharcoal,
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                        horizontal: 6,
                                         vertical: 4,
                                       ),
                                       minimumSize: Size.zero,
@@ -722,12 +776,12 @@ class _RequestDetailsThreadScreenState
                                     ),
                                     onPressed: () => _openContractScreen(req),
                                     child: Text(
-                                      req.contract?.status ==
-                                              ContractStatus.active
-                                          ? 'عرض العقد'
+                                      (req.contract?.status.isPostActivation ??
+                                              false)
+                                          ? 'العقد'
                                           : 'وثيقة العقد',
                                       style: const TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 11.8,
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
@@ -814,6 +868,33 @@ class _RequestDetailsThreadScreenState
                         spacing: 8,
                         runSpacing: 8,
                         children: [
+                          if (req.contract?.status.isPostActivation ?? false)
+                            FilledButton.icon(
+                              key: const ValueKey<String>(
+                                'thread_open_workspace_btn',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: BunyanColors.proEmerald,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 38),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              onPressed: () => _openProjectWorkspace(req),
+                              icon: const Icon(
+                                Icons.view_timeline_outlined,
+                                size: 17,
+                              ),
+                              label: Text(
+                                'مساحة المشروع (${req.contract!.overallProgressPercent}%)',
+                                style: const TextStyle(
+                                  fontSize: 12.4,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: BunyanTypography.tabularNums,
+                                ),
+                              ),
+                            ),
                           if (req.status == ServiceRequestStatus.offerAccepted)
                             FilledButton.icon(
                               key: const ValueKey<String>(

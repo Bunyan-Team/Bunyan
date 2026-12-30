@@ -22,6 +22,7 @@ import 'ui/features/pro_directory/views/pro_directory_screen.dart';
 import 'ui/features/pro_directory/views/public_pro_profile_screen.dart';
 import 'ui/features/pro_setup/views/my_business_tab_screen.dart';
 import 'ui/features/pro_setup/views/pro_profile_setup_screen.dart';
+import 'ui/features/requests/views/active_project_workspace_screen.dart';
 import 'ui/features/requests/views/contact_pro_screen.dart';
 import 'ui/features/requests/views/houzz_messages_and_projects_tabs.dart';
 import 'ui/features/requests/views/request_details_thread_screen.dart';
@@ -455,15 +456,42 @@ class _BunyanAppState extends State<BunyanApp> {
       BunyanPageRoute<void>(
         style: BunyanTransitionStyle.slideDirectional,
         settings: const RouteSettings(name: _proProfileRouteName),
-        builder: (profileContext) => PublicProProfileScreen(
-          profile: pro,
-          highlightedWorkType: activeFilter.workType,
-          highlightedGovernorateId: activeFilter.governorateId,
-          highlightedDirectorateId: activeFilter.directorateId,
-          onContactPro: () => _handleContactPro(
-            pro,
-            returnToProProfile: true,
+        builder: (profileContext) => ListenableBuilder(
+          listenable: _requestsRepo,
+          builder: (_, _) => PublicProProfileScreen(
+            profile: _requestsRepo.enrichProProfileWithContractStats(pro),
+            highlightedWorkType: activeFilter.workType,
+            highlightedGovernorateId: activeFilter.governorateId,
+            highlightedDirectorateId: activeFilter.directorateId,
+            onContactPro: () => _handleContactPro(
+              pro,
+              returnToProProfile: true,
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  void _openProjectWorkspace(ServiceRequest req) {
+    final asPro = _activeVerifiedPro != null &&
+        req.acceptedOffer?.proId == _activeVerifiedPro!.id &&
+        req.ownerEmail != (_session.userEmail ?? '').trim().toLowerCase();
+    _navigatorKey.currentState?.push(
+      BunyanPageRoute<void>(
+        style: BunyanTransitionStyle.slideDirectional,
+        builder: (ctx) => ActiveProjectWorkspaceScreen(
+          requestId: req.id,
+          requestsRepository: _requestsRepo,
+          asPro: asPro,
+          viewerEmail: _session.userEmail ?? '',
+          viewerName: asPro
+              ? (_activeVerifiedPro?.name ?? req.acceptedOffer?.proName ?? '')
+              : (_session.userFullName ?? req.ownerName),
+          onOpenChat: () {
+            Navigator.of(ctx).pop();
+            _openRequestThread(req);
+          },
         ),
       ),
     );
@@ -634,6 +662,7 @@ class _BunyanAppState extends State<BunyanApp> {
           requestsRepository: _requestsRepo,
           onRequestServiceTap: () => _openServiceSelectionScreen(),
           onOpenRequest: _openRequestThread,
+          onOpenWorkspace: _openProjectWorkspace,
         ),
       BunyanTab.myBusiness => MyBusinessTabScreen(
           session: _session,

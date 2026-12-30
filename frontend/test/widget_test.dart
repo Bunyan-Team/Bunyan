@@ -2392,5 +2392,505 @@ void main() {
       expect(reSigned.stages.length, 2);
     },
   );
+
+  testWidgets(
+    'Batch 3 Houzz Pro Active Project Workspace E2E on 360x640',
+    (WidgetTester tester) async {
+      await tester.runAsync(_loadBunyanFont);
+
+      tester.view.physicalSize = const Size(720, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      tester.view.padding = const FakeViewPadding(top: 48);
+      addTearDown(tester.view.reset);
+
+      final dirRepo = const ProDirectoryRepository();
+      final activePro = dirRepo
+          .getAllProfiles()
+          .firstWhere((p) => p.id == 'pro_mimar_yemen');
+      final requestsRepo = ServiceRequestsRepository();
+      final session = AuthSessionController();
+
+      // 1. إنشاء طلب + عرض سعر بمرحلتين (40% / 60%) + قبول وتوقيع مزدوج
+      final req = requestsRepo.createRequest(
+        ownerEmail: 'owner_b3@bunyan.ye',
+        ownerName: 'أحمد سالم الحميري',
+        ownerPhone: '+967771112233',
+        projectTitle: 'تشطيب فيلا سكنية - حدة',
+        categoryId: 'engineering',
+        categoryTitle: 'مهندسون ومكاتب هندسية',
+        workType: 'تصميم وإشراف هندسي',
+        governorateId: 'amanat_alasimah',
+        governorateName: 'أمانة العاصمة',
+        directorateId: 'sabain',
+        directorateName: 'السبعين',
+        description: 'إشراف كامل على مرحلتي التصميم والتنفيذ.',
+        visibility: ServiceRequestVisibility.direct,
+        targetProId: activePro.id,
+        targetProName: activePro.name,
+      );
+
+      final offer = requestsRepo.submitOrUpdateOffer(
+        requestId: req.id,
+        pro: activePro,
+        currency: OfferCurrency.usd,
+        coverageType: OfferCoverageType.designAndSupervision,
+        pricingMode: OfferPricingMode.lumpSum,
+        lumpSumAmount: 10000,
+        lineItems: const <OfferLineItem>[],
+        includedScope: 'تصميم ومخططات مع إشراف ميداني كامل.',
+        durationDays: 20,
+        milestones: const <OfferMilestone>[
+          OfferMilestone(
+            id: 'm1',
+            title: 'المخططات المعمارية الأولية',
+            percentage: 40,
+            estimatedDays: 8,
+          ),
+          OfferMilestone(
+            id: 'm2',
+            title: 'الإشراف والتسليم النهائي',
+            percentage: 60,
+            estimatedDays: 12,
+          ),
+        ],
+        senderEmail: 'mimar@bunyan.ye',
+      );
+
+      expect(
+        requestsRepo.acceptOffer(requestId: req.id, offerId: offer.id),
+        isTrue,
+      );
+      requestsRepo.signContract(
+        requestId: req.id,
+        asPro: false,
+        signerName: req.ownerName,
+        ownerIdentityNumber: '01020030040',
+        mode: ContractSignatureMode.typed,
+        strokes: const [],
+        typedText: req.ownerName,
+      );
+      requestsRepo.signContract(
+        requestId: req.id,
+        asPro: true,
+        signerName: activePro.name,
+        mode: ContractSignatureMode.typed,
+        strokes: const [],
+        typedText: activePro.name,
+      );
+
+      final activeContract = requestsRepo.findById(req.id)!.contract!;
+      final stage1Id = activeContract.stages.first.stageId;
+      final stage2Id = activeContract.stages.last.stageId;
+
+      // 2. المهني يفتح مساحة المشروع، يحدّث المرحلة 1 إلى 50% مع صورة -> الإنجاز الكلي 20%
+      session.completeSignIn(email: 'mimar@bunyan.ye');
+      await tester.pumpWidget(
+        BunyanApp(
+          sessionController: session,
+          requestsRepository: requestsRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('أعمالي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('pro_tab_projects')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('pro_project_card_${req.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('ملخص العقد والإنجاز'), findsOneWidget);
+
+      final updateStage1Btn = find.byKey(
+        ValueKey<String>('stage_update_progress_btn_$stage1Id'),
+      );
+      await tester.scrollUntilVisible(
+        updateStage1Btn,
+        240.0,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(updateStage1Btn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('stage_pct_chip_50')));
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('stage_update_notes_input')),
+        'إنجاز المسودة المعمارية بنسبة 50%.',
+      );
+      final photoPreset0 = find.byKey(
+        const ValueKey<String>('stage_photo_preset_0'),
+      );
+      await tester.ensureVisible(photoPreset0);
+      await tester.tap(photoPreset0);
+      await tester.pumpAndSettle();
+      final confirmUpdateBtn = find.byKey(
+        const ValueKey<String>('confirm_stage_update_btn'),
+      );
+      await tester.ensureVisible(confirmUpdateBtn);
+      await tester.tap(confirmUpdateBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        requestsRepo.findById(req.id)!.contract!.overallProgressPercent,
+        20,
+      );
+      expect(
+        requestsRepo.findById(req.id)!.contract!.allSitePhotos.length,
+        1,
+      );
+
+      // 3. المهني يرفع المرحلة 1 إلى 100% -> بانتظار استلام المالك
+      await tester.tap(updateStage1Btn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey<String>('stage_pct_chip_100')));
+      await tester.pumpAndSettle();
+      final confirmUpdateBtn2 = find.byKey(
+        const ValueKey<String>('confirm_stage_update_btn'),
+      );
+      await tester.ensureVisible(confirmUpdateBtn2);
+      await tester.tap(confirmUpdateBtn2);
+      await tester.pumpAndSettle();
+
+      expect(
+        requestsRepo.findById(req.id)!.contract!.stages.first.status,
+        ProjectStageStatus.awaitingHandover,
+      );
+
+      // 4. المهني يقدّم طلب ملحق تغيير #1 (+2000 USD, +5 days)
+      final proAddendaTab = find.byKey(
+        const ValueKey<String>('workspace_tab_addenda'),
+      );
+      await tester.scrollUntilVisible(
+        proAddendaTab,
+        -240.0,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(proAddendaTab);
+      await tester.pumpAndSettle();
+      final openCreateChangeBtn = find.byKey(
+        const ValueKey<String>('open_create_change_btn'),
+      );
+      await tester.scrollUntilVisible(
+        openCreateChangeBtn,
+        240.0,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(openCreateChangeBtn);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('change_reason_input')),
+        'تعديل الواجهة الحجرية',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('change_scope_delta_input')),
+        'إضافة تصميم تفصيلي للواجهة الشمالية وتعديل جدول الكميات.',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('change_price_delta_input')),
+        '2000',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('change_duration_delta_input')),
+        '5',
+      );
+      final createChangeBtn = find.byKey(
+        const ValueKey<String>('confirm_create_change_btn'),
+      );
+      await tester.ensureVisible(createChangeBtn);
+      await tester.tap(createChangeBtn);
+      await tester.pumpAndSettle();
+
+      final pendingChangeId =
+          requestsRepo.findById(req.id)!.contract!.changeAgreements.first.id;
+
+      // 5. التبديل لحساب المالك: طلب تصحيح على المرحلة 1، ثم قبول ملحق التغيير #1
+      await tester.tap(
+        find.byKey(const ValueKey<String>('workspace_back_btn')),
+      );
+      await tester.pumpAndSettle();
+
+      session.completeSignIn(
+        email: req.ownerEmail,
+        fullName: req.ownerName,
+        proState: ProProfileState.none,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مشاريعي'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey<String>('owner_open_workspace_btn_${req.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      final reqCorrBtn = find.byKey(
+        ValueKey<String>('stage_request_correction_btn_$stage1Id'),
+      );
+      await tester.scrollUntilVisible(
+        reqCorrBtn,
+        240.0,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(reqCorrBtn);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('stage_correction_note_input')),
+        'يرجى تعديل أبعاد المدخل الشرقي في المخطط.',
+      );
+      final confirmCorrBtn = find.byKey(
+        const ValueKey<String>('confirm_stage_correction_btn'),
+      );
+      await tester.ensureVisible(confirmCorrBtn);
+      await tester.tap(confirmCorrBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        requestsRepo.findById(req.id)!.contract!.stages.first.status,
+        ProjectStageStatus.correctionRequested,
+      );
+
+      // المالك يعتمد ملحق التغيير #1 -> القيمة 12,000 والمدة 25 يوم
+      final addendaTab = find.byKey(
+        const ValueKey<String>('workspace_tab_addenda'),
+      );
+      await tester.scrollUntilVisible(
+        addendaTab,
+        -240.0,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(addendaTab);
+      await tester.pumpAndSettle();
+      final approveChangeBtn = find.byKey(
+        ValueKey<String>('approve_change_btn_$pendingChangeId'),
+      );
+      await tester.scrollUntilVisible(
+        approveChangeBtn,
+        240.0,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(approveChangeBtn);
+      await tester.pumpAndSettle();
+
+      final afterChange = requestsRepo.findById(req.id)!.contract!;
+      expect(afterChange.approvedPriceDelta, 2000);
+      expect(afterChange.approvedDurationDeltaDays, 5);
+      expect(find.textContaining('12,000'), findsWidgets);
+      expect(find.textContaining('25 يوماً'), findsOneWidget);
+
+      // 6. إكمال المرحلتين وإغلاق المشروع والتقييم الرسمي + رد المهني الواحد
+      requestsRepo.submitStageProgressUpdate(
+        requestId: req.id,
+        stageId: stage1Id,
+        proName: activePro.name,
+        progressPercent: 100,
+        notes: 'تم تعديل أبعاد المدخل الشرقي.',
+      );
+      requestsRepo.respondToStageHandover(
+        requestId: req.id,
+        stageId: stage1Id,
+        ownerName: req.ownerName,
+        accept: true,
+      );
+      expect(
+        requestsRepo.findById(req.id)!.contract!.stages.last.status,
+        ProjectStageStatus.inProgress,
+      );
+
+      requestsRepo.submitStageProgressUpdate(
+        requestId: req.id,
+        stageId: stage2Id,
+        proName: activePro.name,
+        progressPercent: 100,
+        notes: 'تم الإشراف والتسليم النهائي بنجاح.',
+      );
+      requestsRepo.respondToStageHandover(
+        requestId: req.id,
+        stageId: stage2Id,
+        ownerName: req.ownerName,
+        accept: true,
+      );
+      await tester.pumpAndSettle();
+
+      final closeBtn = find.byKey(
+        const ValueKey<String>('close_project_and_review_btn'),
+      );
+      await tester.scrollUntilVisible(
+        closeBtn,
+        -240.0,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(closeBtn);
+      await tester.pumpAndSettle();
+
+      expect(
+        requestsRepo.findById(req.id)!.contract!.status,
+        ContractStatus.completed,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('review_comment_input')),
+        'التزام رائع بالمواعيد وجودة عالية في التصميم والإشراف.',
+      );
+      final submitReviewBtn = find.byKey(
+        const ValueKey<String>('confirm_submit_review_btn'),
+      );
+      await tester.ensureVisible(submitReviewBtn);
+      await tester.tap(submitReviewBtn);
+      await tester.pumpAndSettle();
+
+      // التحقق من تحديث إحصاءات ملف المهني العام (المشاريع المنجزة +1 والتقييم الجديد)
+      final enriched = requestsRepo.enrichProProfileWithContractStats(activePro);
+      expect(
+        enriched.completedProjectsCount,
+        activePro.completedProjectsCount + 1,
+      );
+      expect(enriched.reviewCount, activePro.reviewCount + 1);
+      expect(
+        enriched.reviews.first.comment,
+        'التزام رائع بالمواعيد وجودة عالية في التصميم والإشراف.',
+      );
+
+      // رد رسمي واحد من المهني + التحقق من منع تعديل/تكرار الرد
+      expect(
+        requestsRepo.replyToContractReview(
+          requestId: req.id,
+          proName: activePro.name,
+          reply: 'شكراً لتعاونكم، تشرّفنا بالعمل معكم.',
+        ),
+        isNotNull,
+      );
+      expect(
+        requestsRepo.replyToContractReview(
+          requestId: req.id,
+          proName: activePro.name,
+          reply: 'محاولة رد ثانية يجب أن تُرفض',
+        ),
+        isNull,
+      );
+
+      // 7. التحقق من حوكمة النزاع والإنهاء التوافقي على مستويَي المستودع
+      final govReq = requestsRepo.createRequest(
+        ownerEmail: 'owner_gov@bunyan.ye',
+        ownerName: 'سالم الجوفي',
+        projectTitle: 'مشروع اختبار الحوكمة',
+        categoryId: 'engineering',
+        categoryTitle: 'مهندسون ومكاتب هندسية',
+        workType: 'إشراف هندسي',
+        governorateId: 'amanat_alasimah',
+        governorateName: 'أمانة العاصمة',
+        description: 'طلب للتحقق من النزاع والإنهاء بالتراضي.',
+        visibility: ServiceRequestVisibility.direct,
+        targetProId: activePro.id,
+        targetProName: activePro.name,
+      );
+      final govOffer = requestsRepo.submitOrUpdateOffer(
+        requestId: govReq.id,
+        pro: activePro,
+        currency: OfferCurrency.sar,
+        coverageType: OfferCoverageType.designAndSupervision,
+        pricingMode: OfferPricingMode.lumpSum,
+        lumpSumAmount: 5000,
+        includedScope: 'إشراف هندسي.',
+        durationDays: 10,
+        milestones: const <OfferMilestone>[
+          OfferMilestone(
+            id: 'gm1',
+            title: 'المرحلة الأولى',
+            percentage: 100,
+            estimatedDays: 10,
+          ),
+        ],
+      );
+      requestsRepo.acceptOffer(requestId: govReq.id, offerId: govOffer.id);
+      requestsRepo.signContract(
+        requestId: govReq.id,
+        asPro: false,
+        signerName: govReq.ownerName,
+        mode: ContractSignatureMode.typed,
+        strokes: const [],
+        typedText: govReq.ownerName,
+      );
+      requestsRepo.signContract(
+        requestId: govReq.id,
+        asPro: true,
+        signerName: activePro.name,
+        mode: ContractSignatureMode.typed,
+        strokes: const [],
+        typedText: activePro.name,
+      );
+      expect(
+        requestsRepo.requestMutualTermination(
+          requestId: govReq.id,
+          asPro: true,
+          requesterName: activePro.name,
+          reason: 'ظروف سفر طارئة',
+        ),
+        isNotNull,
+      );
+      // منع الموافقة الذاتية من نفس الطرف
+      expect(
+        requestsRepo.respondToMutualTermination(
+          requestId: govReq.id,
+          asPro: true,
+          responderName: activePro.name,
+          approve: true,
+        ),
+        isNull,
+      );
+      // فتح خلاف يجمّد العقد ويمنع الإنهاء
+      final disputed = requestsRepo.openContractDispute(
+        requestId: govReq.id,
+        asPro: false,
+        openerName: govReq.ownerName,
+        reason: 'خلاف على مواصفات التنفيذ.',
+      );
+      expect(disputed!.status, ContractStatus.disputed);
+      expect(disputed.hasOpenDispute, isTrue);
+      expect(disputed.canOwnerCloseNaturally, isFalse);
+    },
+  );
 }
 

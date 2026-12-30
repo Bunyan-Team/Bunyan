@@ -26,6 +26,7 @@ class HouzzOwnerProjectsTab extends StatefulWidget {
     required this.requestsRepository,
     required this.onRequestServiceTap,
     required this.onOpenRequest,
+    this.onOpenWorkspace,
     super.key,
   });
 
@@ -33,6 +34,7 @@ class HouzzOwnerProjectsTab extends StatefulWidget {
   final ServiceRequestsRepository requestsRepository;
   final VoidCallback onRequestServiceTap;
   final ValueChanged<ServiceRequest> onOpenRequest;
+  final ValueChanged<ServiceRequest>? onOpenWorkspace;
 
   @override
   State<HouzzOwnerProjectsTab> createState() => _HouzzOwnerProjectsTabState();
@@ -345,6 +347,9 @@ class _HouzzOwnerProjectsTabState extends State<HouzzOwnerProjectsTab> {
                             child: _HouzzOwnerRequestCard(
                               request: filtered[i],
                               onTap: () => widget.onOpenRequest(filtered[i]),
+                              onOpenWorkspace: widget.onOpenWorkspace != null
+                                  ? () => widget.onOpenWorkspace!(filtered[i])
+                                  : null,
                             ),
                           ),
                           const SizedBox(height: 10),
@@ -365,10 +370,12 @@ class _HouzzOwnerRequestCard extends StatelessWidget {
   const _HouzzOwnerRequestCard({
     required this.request,
     required this.onTap,
+    this.onOpenWorkspace,
   });
 
   final ServiceRequest request;
   final VoidCallback onTap;
+  final VoidCallback? onOpenWorkspace;
 
   @override
   Widget build(BuildContext context) {
@@ -453,15 +460,50 @@ class _HouzzOwnerRequestCard extends StatelessWidget {
                   ),
                 if (request.contract != null)
                   HouzzDotPill(
-                    label: request.contract!.status == ContractStatus.active
-                        ? 'عقد نشط • ${request.contract!.stages.length} مراحل'
-                        : request.contract!.statusLabelForViewer(asPro: false),
-                    dotColor: request.contract!.status == ContractStatus.active
-                        ? BunyanColors.proEmerald
-                        : BunyanColors.proAmber,
+                    label: switch (request.contract!.status) {
+                      ContractStatus.active =>
+                        'عقد نشط • إنجاز ${request.contract!.overallProgressPercent}%',
+                      ContractStatus.completed => 'مكتمل ومغلق',
+                      ContractStatus.disputed => 'خلاف مرفوع',
+                      ContractStatus.mutuallyTerminated => 'مُنهى بالتراضي',
+                      _ => request.contract!.statusLabelForViewer(asPro: false),
+                    },
+                    dotColor: switch (request.contract!.status) {
+                      ContractStatus.active ||
+                      ContractStatus.completed =>
+                        BunyanColors.proEmerald,
+                      ContractStatus.disputed => BunyanColors.dangerInk,
+                      ContractStatus.mutuallyTerminated => BunyanColors.inkHint,
+                      _ => BunyanColors.proAmber,
+                    },
                     backgroundColor: BunyanColors.proTileBg,
                   ),
               ],
+            ),
+          ],
+          if ((request.contract?.status.isPostActivation ?? false) &&
+              onOpenWorkspace != null) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              key: ValueKey<String>('owner_open_workspace_btn_${request.id}'),
+              style: FilledButton.styleFrom(
+                backgroundColor: BunyanColors.proEmerald,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 38),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: onOpenWorkspace,
+              icon: const Icon(Icons.view_timeline_outlined, size: 17),
+              label: Text(
+                'فتح مساحة المشروع (${request.contract!.overallProgressPercent}%)',
+                style: const TextStyle(
+                  fontSize: 12.2,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: BunyanTypography.tabularNums,
+                ),
+              ),
             ),
           ],
           const SizedBox(height: 10),

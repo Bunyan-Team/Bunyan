@@ -11,6 +11,7 @@ import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
 import '../../auth/view_models/auth_session_controller.dart';
+import 'active_project_workspace_screen.dart';
 import 'contract_agreement_screen.dart';
 import 'estimate_composer_screen.dart';
 
@@ -711,6 +712,58 @@ class _ProLeadOverviewScreenState extends State<ProLeadOverviewScreen> {
                               ],
                               if (proOffer.status ==
                                   PriceOfferStatus.accepted) ...[
+                                if (req.contract?.status.isPostActivation ??
+                                    false) ...[
+                                  const SizedBox(height: 10),
+                                  FilledButton.icon(
+                                    key: const ValueKey<String>(
+                                      'lead_overview_open_workspace_btn',
+                                    ),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: BunyanColors.proEmerald,
+                                      foregroundColor: Colors.white,
+                                      minimumSize:
+                                          const Size(double.infinity, 42),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      Navigator.of(context).push(
+                                        BunyanPageRoute<void>(
+                                          style: BunyanTransitionStyle
+                                              .slideDirectional,
+                                          builder: (ctx) =>
+                                              ActiveProjectWorkspaceScreen(
+                                            requestId: req.id,
+                                            requestsRepository:
+                                                widget.requestsRepository,
+                                            asPro: true,
+                                            viewerName:
+                                                widget.activeProProfile.name,
+                                            viewerEmail:
+                                                widget.session.userEmail ?? '',
+                                            onOpenChat: () =>
+                                                Navigator.of(ctx).pop(),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.view_timeline_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      'فتح مساحة المشروع (${req.contract!.overallProgressPercent}%)',
+                                      style: const TextStyle(
+                                        fontSize: 13.4,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures:
+                                            BunyanTypography.tabularNums,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 10),
                                 FilledButton.icon(
                                   key: const ValueKey<String>(

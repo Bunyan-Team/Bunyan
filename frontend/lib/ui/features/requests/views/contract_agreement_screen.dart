@@ -5,9 +5,11 @@ import '../../../../data/repositories/service_requests_repository.dart';
 import '../../../../domain/models/price_offer.dart';
 import '../../../../domain/models/project_contract.dart';
 import '../../../../domain/models/service_request.dart';
+import '../../../core/motion/bunyan_motion.dart';
 import '../../../core/theme/bunyan_colors.dart';
 import '../../../core/theme/bunyan_typography.dart';
 import '../../../core/widgets/houzz_pro_widgets.dart';
+import 'active_project_workspace_screen.dart';
 
 /// شاشة العقد الإلكتروني المدمج والتوقيع المزدوج (الشاشة `11`) على طراز Houzz Pro (`08`, `20`, `21`, `22`, `23`):
 /// - ورقة مستند بيضاء نظيفة على خلفية حجرية هادئة، بدون تدرجات أو بهرجة.
@@ -297,6 +299,7 @@ class _ContractAgreementScreenState extends State<ContractAgreementScreen> {
         final isProSigned = contract.isSignedByProvider;
         final viewerHasSigned = widget.asPro ? isProSigned : isOwnerSigned;
         final isActive = contract.status == ContractStatus.active;
+        final isPostActivation = contract.status.isPostActivation;
         final isLocked = isOwnerSigned || isProSigned;
 
         final (statusLabel, statusDot) = switch (contract.status) {
@@ -975,7 +978,7 @@ class _ContractAgreementScreenState extends State<ContractAgreementScreen> {
                       constraints: const BoxConstraints(maxWidth: 680),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                        child: isActive
+                        child: isPostActivation
                             ? Row(
                                 children: [
                                   OutlinedButton.icon(
@@ -1012,8 +1015,14 @@ class _ContractAgreementScreenState extends State<ContractAgreementScreen> {
                                         'contract_active_stages_btn',
                                       ),
                                       style: FilledButton.styleFrom(
-                                        backgroundColor:
-                                            BunyanColors.proEmerald,
+                                        backgroundColor: isActive ||
+                                                contract.status ==
+                                                    ContractStatus.completed
+                                            ? BunyanColors.proEmerald
+                                            : (contract.status ==
+                                                    ContractStatus.disputed
+                                                ? BunyanColors.dangerInk
+                                                : BunyanColors.proCharcoal),
                                         foregroundColor: Colors.white,
                                         minimumSize: const Size(0, 44),
                                         shape: RoundedRectangleBorder(
@@ -1022,35 +1031,35 @@ class _ContractAgreementScreenState extends State<ContractAgreementScreen> {
                                         ),
                                       ),
                                       onPressed: () {
-                                        ScaffoldMessenger.of(context)
-                                          ..hideCurrentSnackBar()
-                                          ..showSnackBar(
-                                            SnackBar(
-                                              behavior:
-                                                  SnackBarBehavior.floating,
-                                              backgroundColor:
-                                                  BunyanColors.proCharcoal,
-                                              content: Text(
-                                                'تم توليد ${contract.stages.length} مراحل تنفيذية — ستُفتح مساحة التتبع الكاملة في الدفعة التالية.',
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 12.4,
-                                                ),
-                                              ),
+                                        Navigator.of(context).push(
+                                          BunyanPageRoute<void>(
+                                            style: BunyanTransitionStyle
+                                                .slideDirectional,
+                                            builder: (ctx) =>
+                                                ActiveProjectWorkspaceScreen(
+                                              requestId: req.id,
+                                              requestsRepository:
+                                                  widget.requestsRepository,
+                                              asPro: widget.asPro,
+                                              viewerName: widget.viewerName,
+                                              viewerEmail: widget.viewerEmail,
                                             ),
-                                          );
+                                          ),
+                                        );
                                       },
                                       icon: const Icon(
-                                        Icons.task_alt_rounded,
+                                        Icons.view_timeline_outlined,
                                         size: 18,
                                       ),
                                       label: Text(
-                                        'عقد نشط (${contract.stages.length} مراحل جاهزة)',
+                                        'مساحة المشروع (${contract.overallProgressPercent}%)',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontSize: 13.2,
+                                          fontSize: 13.0,
                                           fontWeight: FontWeight.w700,
+                                          fontFeatures:
+                                              BunyanTypography.tabularNums,
                                         ),
                                       ),
                                     ),
